@@ -1,14 +1,10 @@
+"""Stage 2.3: upload the evaluation key to the remote worker."""
 import sys
-import pickle
 
 import submission_utils
-local_file_paths = submission_utils.init(int(sys.argv[1]))
 
-client = submission_utils.get_lattica_client(local_file_paths)
+paths = submission_utils.init(sys.argv)
 
-ek = pickle.load(open(local_file_paths.PATH_EK, "rb"))
-temp_filename = 'ek.lpk'
-with open(temp_filename, 'wb') as handle:
-    handle.write(ek)
-
-client.upload_evaluation_key_file(temp_filename)
+with submission_utils.get_lattica_client(paths) as client:
+    # Registers the key that stage 2.2 left pending
+    client.keys.ensure(paths.KEY_DIR)

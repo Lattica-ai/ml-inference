@@ -1,26 +1,9 @@
-from lattica_query.auth import get_demo_token
-
+"""Stage 2.1: get an access token for the size's model and its cryptographic context from the remote backend."""
 import sys
-import pickle
 
 import submission_utils
 
-MODEL_IDS = ["sketchToNumber",
-             "mnistWorkloadSmallBatch",
-             "mnistWorkloadMediumBatch",
-             "mnistWorkloadLargeBatch"]
+paths = submission_utils.init(sys.argv)
 
-size = int(sys.argv[1])
-local_file_paths = submission_utils.init(size)
-
-# Get access_token for public model
-access_token = get_demo_token(MODEL_IDS[size])
-pickle.dump(access_token, open(local_file_paths.PATH_ACCESS_TOKEN, "wb"))
-
-# Get encryption params and model metadata from BE
-client = submission_utils.get_lattica_client(local_file_paths)
-context, hom_seq = client.get_init_data()
-
-# Save data to local file system
-pickle.dump(context, open(local_file_paths.PATH_CONTEXT, "wb"))
-pickle.dump(hom_seq, open(local_file_paths.PATH_HOM_SEQ, "wb"))
+context = submission_utils.fetch_context(submission_utils.get_demo_token(paths))
+submission_utils.write_bytes(paths.CONTEXT_PATH, context)

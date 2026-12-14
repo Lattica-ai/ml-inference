@@ -1,23 +1,29 @@
 {
+  "model_name": "mlp",
+  "dataset_name": "mnist",
   "Timing": {
-    "Test dataset generation": "4.7884s",
-    "Key Generation": "0.9751s",
-    "Encrypted model preprocessing": "0.0037s",
-    "Input generation": "1.8166s",
-    "Input preprocessing": "0.0034s",
-    "Input encryption": "0.0917s",
-    "Encrypted computation": "7.6091s",
-    "Result decryption": "0.0831s",
-    "Result postprocessing": "0.0029s",
-    "Total": "15.3741s"
+    "Test dataset generation": "3.4731s",
+    "Communication: Get cryptographic context": "0.8945s",
+    "Key Generation": "0.8208s",
+    "Communication: Upload evaluation key": "0.8404s",
+    "Encrypted model preprocessing": "0.0001s",
+    "Input generation": "1.3638s",
+    "Input preprocessing": "0.7765s",
+    "Input encryption": "0.8067s",
+    "Encrypted computation": "0.9596s",
+    "Result decryption": "0.7983s",
+    "Result postprocessing": "0.0001s",
+    "Total": "10.7339s"
   },
   "Bandwidth": {
-    "Public and evaluation keys": "1.0G",
-    "Encrypted input": "5.0M",
-    "Encrypted results": "1.0M"
+    "Cryptographic Context": "613.8K",
+    "Public and evaluation keys": "128.2K",
+    "Encrypted input": "3.1M",
+    "Encrypted results": "640.1K"
   },
   "Server Reported": {
-    "Encrypted computation": "6.458s",
-    "Total": "6.458s"
+    "Encrypted computation": "6.5e-05s",
+    "Backend overhead": "0.002935s",
+    "Upload time": "0.074s"
   }
 }

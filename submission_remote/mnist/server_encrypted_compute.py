@@ -1,19 +1,14 @@
+"""Stage 7: run the batch's query on the remote worker."""
 import json
-import pickle
 import sys
-from lattica_query import performance_utils
 
 import submission_utils
-local_file_paths = submission_utils.init(int(sys.argv[1]))
 
-client = submission_utils.get_lattica_client(local_file_paths)
+paths = submission_utils.init(sys.argv)
 
-ct = pickle.load(open(local_file_paths.get_ct_upload_path("batch"), "rb"))
-ct_res = client.worker_api.apply_hom_pipeline(ct)
-pickle.dump(ct_res, open(local_file_paths.get_ct_download_path("batch"), "wb"))
+with submission_utils.get_lattica_client(paths) as client:
+    result = client.query.execute(paths.QUERY_PATH.read_bytes())
+    server_report = submission_utils.server_timing(client)
+submission_utils.write_bytes(paths.RESULT_PATH, result)
 
-# Parse and save server timing report
-server_timing = client.worker_api.get_last_timing()
-server_report_for_harness = performance_utils.server_timing_report(server_timing)
-with open(local_file_paths.SERVER_TIMES_PATH, "w") as f:
-    json.dump(server_report_for_harness, f)
+paths.SERVER_REPORT_PATH.write_text(json.dumps({step: round(seconds, 6) for step, seconds in server_report.items()}))
