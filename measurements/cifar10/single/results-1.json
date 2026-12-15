@@ -2,21 +2,28 @@
   "model_name": "resnet20",
   "dataset_name": "cifar10",
   "Timing": {
-    "Test dataset generation": "7.9211s",
-    "Key Generation": "16.755s",
-    "Encrypted model preprocessing": "0.0055s",
-    "Input generation": "3.0749s",
-    "Input preprocessing": "0.0027s",
-    "Input encryption": "0.3405s",
-    "Encrypted computation": "139.9852s",
-    "Result decryption": "0.2957s",
-    "Result postprocessing": "0.0025s",
-    "Total": "168.3832s"
+    "Test dataset generation": "9.2971s",
+    "Communication: Get cryptographic context": "1.2472s",
+    "Key Generation": "13.4388s",
+    "Communication: Upload evaluation key": "14.5787s",
+    "Encrypted model preprocessing": "0.0002s",
+    "Input generation": "1.7657s",
+    "Input preprocessing": "0.7714s",
+    "Input encryption": "1.1369s",
+    "Encrypted computation": "1.0869s",
+    "Result decryption": "1.0845s",
+    "Result postprocessing": "0.0001s",
+    "Total": "44.4075s"
   },
   "Bandwidth": {
-    "Public and evaluation keys": "26.8G",
-    "Encrypted input": "22.0M",
-    "Encrypted results": "4.0M"
+    "Cryptographic Context": "307.0K",
+    "Public and evaluation keys": "5.1G",
+    "Encrypted input": "2.5M",
+    "Encrypted results": "1.0M"
   },
-  "Server Reported": {}
+  "Server Reported": {
+    "Encrypted computation": "0.1804s",
+    "Backend overhead": "0.0346s",
+    "Upload time": "0.019s"
+  }
 }
