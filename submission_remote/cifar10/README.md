@@ -95,35 +95,60 @@ dimension 2**14 with the same secret. The same attack, counting the ring's rotat
 
 ## The circuit
 
-The client packs an image as one vector of 2**14 slots: nine copies of the image, each shifted by -1, 0 or +1 pixel
-along x, as the channels of a 32x32 map. Its client block normalizes the raw 0-255 pixels at encryption.
+**Client, before the query**
 
-The worker runs the network with one bootstrap:
+1. **Pack.** The 3x32x32 image becomes nine copies: copy 3c + d is color c shifted by d - 1 pixels along x, with
+   zeros shifted in. They fill the first 9 of the 16 channels of a 32x32 map, laid out over the 2**14 slots.
+2. **Normalize and encrypt.** On the image's slots, the client block multiplies by 1 / (255 std) and adds
+   -mean / std. The shifted-in pixels and the seven empty channels stay zero, so the zero padding holds after
+   normalization. The client encrypts at scale 2**26. The fresh ciphertext has a 244.3-bit modulus: the base q0
+   (57 bits), six 26-bit primes and one 31-bit prime.
 
-* **Stem and layer 1 before the bootstrap.** The fresh ciphertext holds enough levels for the stem's convolution
-  and activation and layer 1's convolution and activation, all in the slot domain.
-* **Layer 2 around the bootstrap.** A SlotsToCoeffs carries layer 2's convolution as its last stage, and the
-  bootstrap evaluates layer 2's activation right after EvalMod (a NeuJeans-style fused bootstrap). Layer 2's 8x8
-  map holds one channel per 64-value slice and fills only the real parts of the slots, so the bootstrap keeps only
-  the real parts.
-* **Layer 3 in the bootstrap's SlotsToCoeffs.** The bootstrap's SlotsToCoeffs carries layer 3's convolution and
-  stops one stage early. The stage it runs evaluates each channel's 64 values as the polynomial Z_c at the 64
-  roots of Y^64 = i, so the slots hold the values the head squares, and the last stage is not needed.
-* **Head.** One conjugation and one product give |Z_c(y)|^2, and the fully connected layer is one linear map. The
-  bootstrap leaves two levels for them.
+**On the worker, one image**
 
-A batched model runs the same circuit once per query:
+3. **Stem convolution (0.37 ms).** A 3x3 convolution to 16 channels at 32x32, with batch norm folded in. Because of
+   the shifted copies it is a 3x1 kernel that reads along y only.
+4. **Stem activation (0.12 ms).** A degree-4 polynomial per channel, in two levels.
+5. **Layer 1 convolution (0.31 ms).** 3x3, stride 2, to 64 channels at 16x16, in 8 groups (each output reads 2 of
+   the 16 inputs), with zero padding. It runs in the slot domain with 80 diagonals.
+6. **Layer 1 activation (0.10 ms).** Degree 4 per channel.
+7. **Fused SlotsToCoeffs (0.39 ms), two levels.** S1 in one level, then layer 2's convolution (3x3, stride 2, to
+   256 channels at 8x8) as one more. The output is coefficient-encoded at the bootstrap's input scale. Past a row's
+   end, the convolution reads the first pixel 2 rows down in layer 1's 16x16 map.
+8. **Bootstrap (2.14 ms),** on the real parts only:
+   * ModRaise (0.06 ms).
+   * CoeffsToSlots (0.82 ms): a 32-rotation sum, then 63- and 31-diagonal levels.
+   * EvalMod (0.64 ms): the sine.
+   * Layer 2's activation (0.11 ms): degree 4 on the sine's output.
+   * SlotsToCoeffs with S1 only, in two levels, then layer 3's convolution as a third (0.50 ms). The convolution is
+     3x3, stride 1, 256 channels, with batch norm and no activation. The last transform stage (S2) is skipped, so
+     slot 64 c + t holds Z_c(z_t): the head's polynomial Z_c (see [The model](#the-model)) at the root
+     z_t = exp(2 pi i 5^t / 256) of Y^64 = i.
+   * The bootstrap keeps two levels for the head.
+9. **Head (0.33 ms).**
+   * One conjugation (0.04 ms) and one product v conj(v) (0.04 ms) give |Z_c(z_t)|^2 in every slot.
+   * One linear map (0.25 ms) takes the 16,384 values to the 10 class scores, repeated with period 16. The head's
+     five combinations per channel and its batch norm are folded into this matrix.
+10. **Result.** One ciphertext. The client decrypts it, keeps the first 10 values and takes the largest.
 
-* **Two images per ciphertext.** The worker joins two images as one complex ciphertext a + i b for the stem and
-  layer 1. The convolutions have real weights, so they act on a and b separately, and the images are split before
-  each activation.
-* **Batch axes.** From the SlotsToCoeffs on, every operation takes the batch as leading axes and works on a few
-  images at a time, which bounds its GPU memory.
-* **One result ciphertext, at no level.** After the head, image b's ten scores repeat with period 16 over its
-  ciphertext's slots, so its plaintext is a polynomial in X^1024. The worker multiplies it by X^b, an exact
-  plaintext that takes no level, and adds the products. Each decrypted slot is then a sum of the images' scores
-  for one class with known factors of absolute value 1, and the client separates the images with one linear map
-  per class, which is unitary up to a constant factor.
+The step times are from a profile of the one-image model. They add up to 3.76 ms, a little above the 3.6 - 3.7 ms
+compute time in [Performance characteristics](#performance-characteristics).
+
+**Batched queries (100 or 1,000 images)**
+
+* **Input.** The client encrypts one ciphertext per image and sends them as one query, of at most 1,024 images.
+* **Pairs.** For a query of n images, the worker joins image p and image n/2 + p as one complex ciphertext a + i b
+  for the stem's convolution, and one conjugation splits them before the stem's activation. They are joined again
+  for layer 1's convolution and split again before layer 1's activation, so both convolutions run on half as many
+  ciphertexts. The convolutions' weights are halved, and their biases move into the activations' polynomials.
+* **Batch axes.** From layer 1's activation on, every operation takes the batch as axes and works on a few images
+  at a time, which bounds its GPU memory.
+* **Gather.** After the head, image b's ten scores repeat with period 16 over its ciphertext's slots, so its
+  plaintext is a polynomial in X^1024. The worker multiplies it by X^b, an exact plaintext at scale 1 that takes no
+  level, and adds the products into one ciphertext. With 16,384 slots and period 16 there are 1,024 positions per
+  class, which caps a query at 1,024 images.
+* **Client.** For each class, the 1,024 decrypted values are a 1,024 x n matrix times the images' scores. The matrix
+  is 32 times one with orthonormal columns, so its conjugate transpose, divided by 1,024, recovers the scores.
 
 ---
 
