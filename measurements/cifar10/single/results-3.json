@@ -1,29 +1,28 @@
 {
-  "model_name": "resnet20",
+  "model_name": "w3wqg",
   "dataset_name": "cifar10",
   "Timing": {
-    "Test dataset generation": "9.2971s",
-    "Communication: Get cryptographic context": "1.2472s",
-    "Key Generation": "13.4388s",
-    "Communication: Upload evaluation key": "14.5787s",
+    "Test dataset generation": "21.0792s",
+    "Communication: Get cryptographic context": "0.0579s",
+    "Key Generation": "5.4637s",
+    "Communication: Upload evaluation key": "0.4735s",
     "Encrypted model preprocessing": "0.0002s",
-    "Input generation": "1.78s",
-    "Input preprocessing": "0.7789s",
-    "Input encryption": "1.1563s",
-    "Encrypted computation": "1.0847s",
-    "Result decryption": "1.0989s",
-    "Result postprocessing": "0.0001s",
-    "Total": "44.4609s"
+    "Input generation": "4.3021s",
+    "Input preprocessing": "1.9607s",
+    "Input encryption": "3.3096s",
+    "Encrypted computation": "0.0799s",
+    "Result decryption": "3.335s",
+    "Result postprocessing": "0.0003s",
+    "Total": "40.0623s"
   },
   "Bandwidth": {
-    "Cryptographic Context": "307.0K",
-    "Public and evaluation keys": "5.1G",
-    "Encrypted input": "2.5M",
-    "Encrypted results": "1.0M"
+    "Cryptographic Context": "277.6K",
+    "Public and evaluation keys": "415.5M",
+    "Encrypted input": "1.3M",
+    "Encrypted results": "512.1K"
   },
   "Server Reported": {
-    "Encrypted computation": "0.1804s",
-    "Backend overhead": "0.0326s",
-    "Upload time": "0.015s"
+    "Encrypted computation": "0.0037s",
+    "Worker query handling": "0.0107s"
   }
 }

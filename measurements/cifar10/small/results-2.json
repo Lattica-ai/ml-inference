@@ -1,0 +1,42 @@
+{
+  "model_name": "w3wqg",
+  "dataset_name": "cifar10",
+  "Timing": {
+    "Test dataset generation": "21.0657s",
+    "Communication: Get cryptographic context": "0.1425s",
+    "Key Generation": "5.841s",
+    "Communication: Upload evaluation key": "0.5218s",
+    "Encrypted model preprocessing": "0.0003s",
+    "Input generation": "4.1395s",
+    "Input preprocessing": "2.1243s",
+    "Input encryption": "4.3624s",
+    "Encrypted computation": "0.4077s",
+    "Result decryption": "3.5228s",
+    "Result postprocessing": "0.0003s",
+    "Harness: Run inference for harness plaintext model": "3.7255s",
+    "Harness: Run quality check": "0.0008s",
+    "Total": "45.8545s"
+  },
+  "Bandwidth": {
+    "Cryptographic Context": "25.0M",
+    "Public and evaluation keys": "415.5M",
+    "Encrypted input": "125.0M",
+    "Encrypted results": "512.1K"
+  },
+  "Quality": {
+    "Encrypted model quality": {
+      "correct_predictions": 94,
+      "total_samples": 100,
+      "accuracy": 0.94
+    },
+    "Harness model quality": {
+      "correct_predictions": 94,
+      "total_samples": 100,
+      "accuracy": 0.94
+    }
+  },
+  "Server Reported": {
+    "Encrypted computation": "0.1924s",
+    "Worker query handling": "0.3379s"
+  }
+}
