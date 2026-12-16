@@ -1,1 +1,1 @@
-lattica-query>=2.25.0
+lattica-query>=2.26.0

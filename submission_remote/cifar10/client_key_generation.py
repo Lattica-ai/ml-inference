@@ -13,7 +13,7 @@ paths = submission_utils.init(sys.argv)
 initialization = QueryInitialization.from_bytes(
     fhe_core.expand_client_data(paths.CONTEXT_PATH.read_bytes(), include_keygen=True))
 
-with submission_utils.get_lattica_client() as client:
+with submission_utils.get_lattica_client(paths) as client:
     client.keys.generate(paths.KEY_DIR, initialization=initialization, register=False)
     # The harness measures the evaluation key in the public keys folder: a hard link, not a second copy
     paths.PUBLIC_KEYS_DIR.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,5 @@
-"""Shared by the submission's stages: the instance's files, the access token, the client and the server's timing."""
+"""Shared by the submission's stages: the instance's files, the model each instance runs, the access token, the
+client and the server's timing."""
 import base64
 import json
 import secrets
@@ -15,14 +16,17 @@ from lattica_query.transport.settings import ClientInfo
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "harness"))
-from params import InstanceParams  # noqa: E402
+from params import InstanceParams, SINGLE  # noqa: E402
 
-# The public model the remote worker runs: ResNet20 on CIFAR-10, one image per query
-MODEL_ID = "resnet20"
+HERE = Path(__file__).resolve().parent
 
-# Runs reuse one token, so each run replaces its key on the worker instead of adding one.
+# The single image runs the one-image model. The batched sizes run the batched model, on 100 images per query.
+BATCH_IMAGES = 100
+# The public models the remote worker runs, by the number of images in a query
+MODEL_IDS = {1: "cifar10-w3wrs", BATCH_IMAGES: "cifar10-w3wrs-100"}
+
+# Runs reuse one token per model, so each run replaces its key on the worker instead of adding one.
 # A new token is fetched a day before it expires.
-TOKEN_PATH = Path(__file__).resolve().parent / ".access_token"
 TOKEN_MIN_VALIDITY = 24 * 3600   # seconds
 
 
@@ -30,7 +34,12 @@ class LocalFilePaths:
     def __init__(self, params: InstanceParams) -> None:
         io_dir = params.iodir()
 
+        self.SIZE               = params.get_size()
         self.NUM_IMAGES         = params.get_batch_size()
+        self.QUERY_IMAGES       = 1 if self.SIZE == SINGLE else BATCH_IMAGES
+        self.NUM_QUERIES        = self.NUM_IMAGES // self.QUERY_IMAGES
+        self.MODEL_ID           = MODEL_IDS[self.QUERY_IMAGES]
+        self.TOKEN_PATH         = HERE / f".access_token-{self.MODEL_ID}"
         self.TEST_PIXELS_PATH   = params.get_test_input_file()
         self.CONTEXT_PATH       = io_dir / "client_data" / "initialization.bin"   # as the backend sends it
         self.KEY_DIR            = io_dir / "secret_key" / "bundle"   # the client's key, the secret key included
@@ -41,12 +50,12 @@ class LocalFilePaths:
         self.SERVER_REPORT_PATH = io_dir / "server_reported_steps.json"
         self.PREDICTIONS_PATH   = params.get_encrypted_model_predictions_file()
 
-    # Each image is one query, so each image has its own encrypted query and result
-    def ct_upload_path(self, image: int) -> Path:
-        return self.CT_UPLOAD_DIR / f"image-{image:05d}.bin"
+    # Query q holds images q * QUERY_IMAGES to (q + 1) * QUERY_IMAGES - 1, and has its own encrypted query and result
+    def ct_upload_path(self, query: int) -> Path:
+        return self.CT_UPLOAD_DIR / f"query-{query:05d}.bin"
 
-    def ct_download_path(self, image: int) -> Path:
-        return self.CT_DOWNLOAD_DIR / f"scores-{image:05d}.bin"
+    def ct_download_path(self, query: int) -> Path:
+        return self.CT_DOWNLOAD_DIR / f"result-{query:05d}.bin"
 
 
 def init(argv: list[str]) -> LocalFilePaths:
@@ -67,25 +76,26 @@ def _token_expiry(token: str) -> float:
     return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["exp"]
 
 
-def get_demo_token() -> str:
-    """A query token for the public model: the one at TOKEN_PATH, unless it expires within TOKEN_MIN_VALIDITY."""
-    if TOKEN_PATH.exists():
-        token = TOKEN_PATH.read_text()
+def get_demo_token(paths: LocalFilePaths) -> str:
+    """A query token for the instance's public model: the one at paths.TOKEN_PATH, unless it expires within
+    TOKEN_MIN_VALIDITY."""
+    if paths.TOKEN_PATH.exists():
+        token = paths.TOKEN_PATH.read_text()
         if _token_expiry(token) - time.time() > TOKEN_MIN_VALIDITY:
             return token
 
     with BackendAPI(client_info=ClientInfo.from_package("lattica_query"), theme=QUERY_THEME) as backend:
         response = backend.call("api/token/generate_token_demo", {
-            "modelId": MODEL_ID,
+            "modelId": paths.MODEL_ID,
             "tokenName": f"ml-inference-cifar10-{secrets.token_hex(4)}",
         })
-    TOKEN_PATH.write_text(response["token"])
+    paths.TOKEN_PATH.write_text(response["token"])
     return response["token"]
 
 
-def get_lattica_client() -> QueryClient:
+def get_lattica_client(paths: LocalFilePaths) -> QueryClient:
     """The model's client, with the token that stage 2.1 took."""
-    return QueryClient(QueryToken(TOKEN_PATH.read_text()))
+    return QueryClient(QueryToken(paths.TOKEN_PATH.read_text()))
 
 
 def fetch_context(token: str) -> bytes:
