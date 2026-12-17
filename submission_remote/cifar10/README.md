@@ -38,7 +38,11 @@ The model is a convolutional network built to take one bootstrap per image. It i
 * **Activations.** Each activation is a polynomial of degree 4 with its own coefficients per channel.
 * **Grouped convolution.** In layer 1, each output channel reads 2 of the stem's 16 channels.
 * **Row ends.** Layers 2 and 3 read, past the end of a row of the 8x8 map, the first pixel of the next row, and
-  zeros above and below the map. The network is trained with these convolutions.
+  zeros above and below the map.
+* **Zeroed pixels.** Layer 2 reads layer 1's 16x16 map with 18 pixels of every channel set to zero: the bottom row,
+  and the last pixel of the two rows above it. Without these zeros, layer 2's convolution would write part of its
+  output outside the 2**14 coefficients that hold its map (see [The circuit](#the-circuit)). The network is trained
+  with these convolutions and these zeros.
 * **Head.** Channel c's 8x8 map, read row by row, is a sequence of 64 values, and Z_c(Y) is the polynomial with
   these coefficients. The head takes |Z_c(y)|^2 at the 64 roots y of Y^64 = i, which is 16,384 values for the 256
   channels, and applies a fully connected layer to them. The trained layer uses five combinations of them per
@@ -51,8 +55,8 @@ on the 50,000 CIFAR-10 training images mixed with generated images: 70% of every
 CIFAR-10 images of [Wang et al., 2023](https://arxiv.org/abs/2302.04638)
 (`cifar10/1m.npz` of [`P2333/DM-Improves-AT`](https://huggingface.co/datasets/P2333/DM-Improves-AT)).
 
-**Accuracy in the clear.** 90.60% on the 10,000 test images. On the benchmark's subsets: the Single image right,
-94 of 100 on Small and 909 of 1,000 on Medium.
+**Accuracy in the clear.** 90.44% on the 10,000 test images. On the benchmark's subsets: the Single image right,
+93 of 100 on Small and 909 of 1,000 on Medium.
 
 ---
 
@@ -114,7 +118,9 @@ dimension 2**14 with the same secret. The same attack, counting the ring's rotat
 6. **Layer 1 activation (0.10 ms).** Degree 4 per channel.
 7. **Fused SlotsToCoeffs (0.39 ms), two levels.** S1 in one level, then layer 2's convolution (3x3, stride 2, to
    256 channels at 8x8) as one more. The output is coefficient-encoded at the bootstrap's input scale. Past a row's
-   end, the convolution reads the first pixel 2 rows down in layer 1's 16x16 map.
+   end, the convolution reads the first pixel 2 rows down in layer 1's 16x16 map. S1's matrix also zeroes the 18
+   pixels per channel that the convolution would move past the end of a channel's 64 coefficients. With them at
+   zero, the output's first 2**14 coefficients hold the map and the other 2**14 hold nothing.
 8. **Bootstrap (2.14 ms),** on the real parts only:
    * ModRaise (0.06 ms).
    * CoeffsToSlots (0.82 ms): a 32-rotation sum, then 63- and 31-diagonal levels.
@@ -142,12 +148,18 @@ compute time in [Performance characteristics](#performance-characteristics).
   for the stem's convolution, and one conjugation splits them before the stem's activation. They are joined again
   for layer 1's convolution and split again before layer 1's activation, so both convolutions run on half as many
   ciphertexts. The convolutions' weights are halved, and their biases move into the activations' polynomials.
-* **Batch axes.** From layer 1's activation on, every operation takes the batch as axes and works on a few images
-  at a time, which bounds its GPU memory.
+* **Pairs through the bootstrap's first half.** After layer 1's activation the two images are joined a third time,
+  for the fused SlotsToCoeffs, ModRaise and CoeffsToSlots, which also run on half as many ciphertexts. Layer 2's
+  convolution writes each image's map on its own half of the coefficients, because the zeroed pixels leave the
+  other half empty: image a's map is in the first 2**14 coefficients and image b's in the other 2**14. The
+  conjugation that ends CoeffsToSlots returns the two maps as its real and imaginary parts, and EvalMod and
+  everything after it run on each image.
+* **Batch axes.** From layer 1's activation on, every operation takes the batch as axes and works on a few
+  ciphertexts at a time, which bounds its GPU memory.
 * **Gather.** After the head, image b's ten scores repeat with period 16 over its ciphertext's slots, so its
-  plaintext is a polynomial in X^1024. The worker multiplies it by X^b, an exact plaintext at scale 1 that takes no
-  level, and adds the products into one ciphertext. With 16,384 slots and period 16 there are 1,024 positions per
-  class, which caps a query at 1,024 images.
+  plaintext is a polynomial in X^1024. One matrix multiply over the batch multiplies it by X^b, an exact plaintext
+  at scale 1 that takes no level, and adds the products into one ciphertext. With 16,384 slots and period 16 there
+  are 1,024 positions per class, which caps a query at 1,024 images.
 * **Client.** For each class, the 1,024 decrypted values are a 1,024 x n matrix times the images' scores. The matrix
   is 32 times one with orthonormal columns, so its conjugate transpose, divided by 1,024, recovers the scores.
 
@@ -166,21 +178,21 @@ the deployed models through `lattica-query`, which add the network, are still to
 | | Single | Small | Medium |
 |---|---:|---:|---:|
 | Images in the query | 1 | 100 | 1,000 |
-| Correct predictions | 1 of 1 | 94 of 100 | 908 - 909 of 1,000 |
+| Correct predictions | 1 of 1 | 93 of 100 | 908 - 909 of 1,000 |
 | Harness model (ResNet20) | | 94 of 100 | 930 of 1,000 |
-| **Compute time** (the homomorphic pipeline on the GPU) | **3.6 - 3.7 ms** | **191 - 192 ms** | **2.11 s** |
-| Worker time for the query (the compute time, and converting and moving the ciphertexts) | 10 - 27 ms | 0.33 - 0.34 s | 3.4 - 3.5 s |
-| Harness encrypted computation stage | 0.08 - 0.09 s | 0.40 s | 3.5 - 3.6 s |
-| Key generation | 5.5 s | 5.6 s | 5.8 s |
-| Input encryption stage | 3.3 - 3.6 s | 4.0 - 4.2 s | 12.9 - 13.4 s |
-| Result decryption stage | 3.1 - 3.3 s | 3.2 - 3.3 s | 3.6 - 3.8 s |
+| **Compute time** (the homomorphic pipeline on the GPU) | **3.6 - 3.7 ms** | **154 - 155 ms** | **1.71 s** |
+| Worker time for the query (the compute time, and converting and moving the ciphertexts) | 9 - 11 ms | 0.31 - 0.34 s | 2.9 s |
+| Harness encrypted computation stage | 0.07 s | 0.37 - 0.40 s | 3.0 s |
+| Key generation | 5.7 s | 6.0 s | 5.7 s |
+| Input encryption stage | 3.1 - 3.2 s | 4.1 - 4.2 s | 13.4 - 13.6 s |
+| Result decryption stage | 3.1 - 3.2 s | 3.2 - 3.3 s | 3.6 s |
 | Evaluation key | 415.5 MB | 415.5 MB | 415.5 MB |
 | Cryptographic context | 277.6 KB | 277.5 KB | 277.5 KB |
 | Encrypted query | 1.3 MB | 125.0 MB | 1.2 GB |
 | Encrypted result | 512.1 KB | 512.1 KB | 512.1 KB |
-| Peak GPU memory | 3.8 GiB | 7.4 GiB | 34.6 GiB |
+| Peak GPU memory | 4.5 GiB | 7.9 GiB | 38.3 GiB |
 
-* The compute time per image is 3.7 ms for one image, 1.9 ms in the 100-image query and 2.1 ms in the 1,000-image
+* The compute time per image is 3.7 ms for one image, 1.5 ms in the 100-image query and 1.7 ms in the 1,000-image
   query.
 * The input encryption and result decryption stages each include about 3 s of starting the stage's script and
   loading the client.

@@ -2,18 +2,18 @@
   "model_name": "w3wqg",
   "dataset_name": "cifar10",
   "Timing": {
-    "Test dataset generation": "21.0792s",
-    "Communication: Get cryptographic context": "0.0579s",
-    "Key Generation": "5.4637s",
-    "Communication: Upload evaluation key": "0.4735s",
+    "Test dataset generation": "20.9294s",
+    "Communication: Get cryptographic context": "0.0581s",
+    "Key Generation": "5.6677s",
+    "Communication: Upload evaluation key": "0.5108s",
     "Encrypted model preprocessing": "0.0002s",
-    "Input generation": "4.3021s",
-    "Input preprocessing": "1.9607s",
-    "Input encryption": "3.3096s",
-    "Encrypted computation": "0.0799s",
-    "Result decryption": "3.335s",
+    "Input generation": "3.995s",
+    "Input preprocessing": "1.8985s",
+    "Input encryption": "3.1039s",
+    "Encrypted computation": "0.0741s",
+    "Result decryption": "3.2258s",
     "Result postprocessing": "0.0003s",
-    "Total": "40.0623s"
+    "Total": "39.4639s"
   },
   "Bandwidth": {
     "Cryptographic Context": "277.6K",
@@ -23,6 +23,6 @@
   },
   "Server Reported": {
     "Encrypted computation": "0.0037s",
-    "Worker query handling": "0.0107s"
+    "Worker query handling": "0.0105s"
   }
 }
