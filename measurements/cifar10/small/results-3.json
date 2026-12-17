@@ -2,23 +2,23 @@
   "model_name": "w3wqg",
   "dataset_name": "cifar10",
   "Timing": {
-    "Test dataset generation": "21.0657s",
-    "Communication: Get cryptographic context": "0.1425s",
-    "Key Generation": "5.841s",
-    "Communication: Upload evaluation key": "0.5218s",
-    "Encrypted model preprocessing": "0.0003s",
-    "Input generation": "4.3355s",
-    "Input preprocessing": "2.2115s",
-    "Input encryption": "4.4057s",
-    "Encrypted computation": "0.4345s",
-    "Result decryption": "3.5798s",
+    "Test dataset generation": "20.9695s",
+    "Communication: Get cryptographic context": "0.0582s",
+    "Key Generation": "5.6149s",
+    "Communication: Upload evaluation key": "0.5315s",
+    "Encrypted model preprocessing": "0.0002s",
+    "Input generation": "4.3184s",
+    "Input preprocessing": "2.1203s",
+    "Input encryption": "4.2029s",
+    "Encrypted computation": "0.397s",
+    "Result decryption": "3.2998s",
     "Result postprocessing": "0.0003s",
-    "Harness: Run inference for harness plaintext model": "3.6688s",
-    "Harness: Run quality check": "0.0006s",
-    "Total": "46.208s"
+    "Harness: Run inference for harness plaintext model": "3.6235s",
+    "Harness: Run quality check": "0.0007s",
+    "Total": "45.1374s"
   },
   "Bandwidth": {
-    "Cryptographic Context": "25.0M",
+    "Cryptographic Context": "277.5K",
     "Public and evaluation keys": "415.5M",
     "Encrypted input": "125.0M",
     "Encrypted results": "512.1K"
@@ -36,7 +36,7 @@
     }
   },
   "Server Reported": {
-    "Encrypted computation": "0.1929s",
-    "Worker query handling": "0.3712s"
+    "Encrypted computation": "0.1913s",
+    "Worker query handling": "0.3351s"
   }
 }
