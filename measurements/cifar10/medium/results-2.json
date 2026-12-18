@@ -2,32 +2,32 @@
   "model_name": "w3wqg",
   "dataset_name": "cifar10",
   "Timing": {
-    "Test dataset generation": "21.1974s",
-    "Communication: Get cryptographic context": "0.0619s",
-    "Key Generation": "5.7281s",
-    "Communication: Upload evaluation key": "0.5473s",
-    "Encrypted model preprocessing": "0.0004s",
-    "Input generation": "5.7457s",
-    "Input preprocessing": "3.5914s",
-    "Input encryption": "13.5879s",
-    "Encrypted computation": "2.9906s",
-    "Result decryption": "3.5906s",
-    "Result postprocessing": "0.0003s",
-    "Harness: Run inference for harness plaintext model": "5.21s",
-    "Harness: Run quality check": "0.0014s",
-    "Total": "62.2529s"
+    "Test dataset generation": "21.114s",
+    "Communication: Get cryptographic context": "0.0614s",
+    "Key Generation": "5.6258s",
+    "Communication: Upload evaluation key": "0.5196s",
+    "Encrypted model preprocessing": "0.0003s",
+    "Input generation": "5.8441s",
+    "Input preprocessing": "3.742s",
+    "Input encryption": "13.8392s",
+    "Encrypted computation": "2.8136s",
+    "Result decryption": "3.5759s",
+    "Result postprocessing": "0.0004s",
+    "Harness: Run inference for harness plaintext model": "5.0895s",
+    "Harness: Run quality check": "0.0015s",
+    "Total": "62.2274s"
   },
   "Bandwidth": {
-    "Cryptographic Context": "277.5K",
-    "Public and evaluation keys": "415.5M",
+    "Cryptographic Context": "277.3K",
+    "Public and evaluation keys": "401.5M",
     "Encrypted input": "1.2G",
     "Encrypted results": "512.1K"
   },
   "Quality": {
     "Encrypted model quality": {
-      "correct_predictions": 909,
+      "correct_predictions": 906,
       "total_samples": 1000,
-      "accuracy": 0.909
+      "accuracy": 0.906
     },
     "Harness model quality": {
       "correct_predictions": 930,
@@ -36,7 +36,7 @@
     }
   },
   "Server Reported": {
-    "Encrypted computation": "1.7099s",
-    "Worker query handling": "2.9229s"
+    "Encrypted computation": "1.5193s",
+    "Worker query handling": "2.7448s"
   }
 }

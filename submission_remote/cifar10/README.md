@@ -29,14 +29,17 @@ The model is a convolutional network built to take one bootstrap per image. It i
 
 | Layer | Operation | Output |
 |-------|-----------|--------|
-| Stem | 3x3 convolution, batch norm, activation | 16 channels, 32x32 |
-| Layer 1 | 3x3 convolution with stride 2 in 8 groups, batch norm, activation | 64 channels, 16x16 |
+| Stem | 3x3 convolution with a plus-shaped kernel, batch norm, activation | 16 channels, 32x32 |
+| Layer 1 | 3x3 convolution with stride 2 in 16 groups, batch norm, activation | 64 channels, 16x16 |
 | Layer 2 | 3x3 convolution with stride 2, batch norm, activation | 256 channels, 8x8 |
 | Layer 3 | 3x3 convolution, batch norm | 256 channels, 8x8 |
 | Head | squared spectrum of each channel, then a fully connected layer | 10 class scores |
 
 * **Activations.** Each activation is a polynomial of degree 4 with its own coefficients per channel.
-* **Grouped convolution.** In layer 1, each output channel reads 2 of the stem's 16 channels.
+* **Plus-shaped stem.** The stem's kernel keeps the center row and column of a 3x3 kernel, five taps per color;
+  its corners are zero.
+* **Grouped convolution.** In layer 1, each output channel reads one of the stem's 16 channels: output channel o
+  reads channel o / 4, rounded down.
 * **Row ends.** Layers 2 and 3 read, past the end of a row of the 8x8 map, the first pixel of the next row, and
   zeros above and below the map.
 * **Zeroed pixels.** Layer 2 reads layer 1's 16x16 map with 18 pixels of every channel set to zero: the bottom row,
@@ -55,8 +58,8 @@ on the 50,000 CIFAR-10 training images mixed with generated images: 70% of every
 CIFAR-10 images of [Wang et al., 2023](https://arxiv.org/abs/2302.04638)
 (`cifar10/1m.npz` of [`P2333/DM-Improves-AT`](https://huggingface.co/datasets/P2333/DM-Improves-AT)).
 
-**Accuracy in the clear.** 90.44% on the 10,000 test images. On the benchmark's subsets: the Single image right,
-93 of 100 on Small and 909 of 1,000 on Medium.
+**Accuracy in the clear.** 90.23% on the 10,000 test images. On the benchmark's subsets: the Single image right,
+95 of 100 on Small and 905 of 1,000 on Medium.
 
 ---
 
@@ -101,32 +104,33 @@ dimension 2**14 with the same secret. The same attack, counting the ring's rotat
 
 **Client, before the query**
 
-1. **Pack.** The 3x32x32 image becomes nine copies: copy 3c + d is color c shifted by d - 1 pixels along x, with
-   zeros shifted in. They fill the first 9 of the 16 channels of a 32x32 map, laid out over the 2**14 slots.
+1. **Pack.** The 3x32x32 image becomes fifteen copies, one per color and stem tap: copy 5c + t is color c shifted
+   by tap t, which is no shift or one pixel either way along x or along y, with zeros shifted in. They fill the
+   first 15 of the 16 channels of a 32x32 map, laid out over the 2**14 slots.
 2. **Normalize and encrypt.** On the image's slots, the client block multiplies by 1 / (255 std) and adds
-   -mean / std. The shifted-in pixels and the seven empty channels stay zero, so the zero padding holds after
+   -mean / std. The shifted-in pixels and the empty channel stay zero, so the zero padding holds after
    normalization. The client encrypts at scale 2**26. The fresh ciphertext has a 244.3-bit modulus: the base q0
    (57 bits), six 26-bit primes and one 31-bit prime.
 
 **On the worker, one image**
 
-3. **Stem convolution (0.37 ms).** A 3x3 convolution to 16 channels at 32x32, with batch norm folded in. Because of
-   the shifted copies it is a 3x1 kernel that reads along y only.
-4. **Stem activation (0.12 ms).** A degree-4 polynomial per channel, in two levels.
-5. **Layer 1 convolution (0.31 ms).** 3x3, stride 2, to 64 channels at 16x16, in 8 groups (each output reads 2 of
-   the 16 inputs), with zero padding. It runs in the slot domain with 80 diagonals.
+3. **Stem convolution (0.16 ms).** The plus-shaped convolution to 16 channels at 32x32, with batch norm folded in.
+   Each copy is one of the kernel's taps, so it is a 1x1 convolution over the copies, with 16 diagonals.
+4. **Stem activation (0.11 ms).** A degree-4 polynomial per channel, in two levels.
+5. **Layer 1 convolution (0.18 ms).** 3x3, stride 2, to 64 channels at 16x16, in 16 groups (each output reads one
+   of the 16 inputs), with zero padding. It runs in the slot domain with 32 diagonals.
 6. **Layer 1 activation (0.10 ms).** Degree 4 per channel.
-7. **Fused SlotsToCoeffs (0.39 ms), two levels.** S1 in one level, then layer 2's convolution (3x3, stride 2, to
+7. **Fused SlotsToCoeffs (0.37 ms), two levels.** S1 in one level, then layer 2's convolution (3x3, stride 2, to
    256 channels at 8x8) as one more. The output is coefficient-encoded at the bootstrap's input scale. Past a row's
    end, the convolution reads the first pixel 2 rows down in layer 1's 16x16 map. S1's matrix also zeroes the 18
    pixels per channel that the convolution would move past the end of a channel's 64 coefficients. With them at
    zero, the output's first 2**14 coefficients hold the map and the other 2**14 hold nothing.
-8. **Bootstrap (2.14 ms),** on the real parts only:
+8. **Bootstrap (2.09 ms),** on the real parts only:
    * ModRaise (0.06 ms).
-   * CoeffsToSlots (0.82 ms): a 32-rotation sum, then 63- and 31-diagonal levels.
-   * EvalMod (0.64 ms): the sine.
+   * CoeffsToSlots (0.80 ms): a 32-rotation sum, then 63- and 31-diagonal levels.
+   * EvalMod (0.63 ms): the sine.
    * Layer 2's activation (0.11 ms): degree 4 on the sine's output.
-   * SlotsToCoeffs with S1 only, in two levels, then layer 3's convolution as a third (0.50 ms). The convolution is
+   * SlotsToCoeffs with S1 only, in two levels, then layer 3's convolution as a third (0.49 ms). The convolution is
      3x3, stride 1, 256 channels, with batch norm and no activation. The last transform stage (S2) is skipped, so
      slot 64 c + t holds Z_c(z_t): the head's polynomial Z_c (see [The model](#the-model)) at the root
      z_t = exp(2 pi i 5^t / 256) of Y^64 = i.
@@ -137,8 +141,8 @@ dimension 2**14 with the same secret. The same attack, counting the ring's rotat
      five combinations per channel and its batch norm are folded into this matrix.
 10. **Result.** One ciphertext. The client decrypts it, keeps the first 10 values and takes the largest.
 
-The step times are from a profile of the one-image model. They add up to 3.76 ms, a little above the 3.6 - 3.7 ms
-compute time in [Performance characteristics](#performance-characteristics).
+The step times are from a profile of the one-image model. They add up to 3.34 ms, within the 3.3 - 3.4 ms compute
+time in [Performance characteristics](#performance-characteristics).
 
 **Batched queries (100 or 1,000 images)**
 
@@ -178,21 +182,21 @@ the deployed models through `lattica-query`, which add the network, are still to
 | | Single | Small | Medium |
 |---|---:|---:|---:|
 | Images in the query | 1 | 100 | 1,000 |
-| Correct predictions | 1 of 1 | 93 of 100 | 908 - 909 of 1,000 |
+| Correct predictions | 1 of 1 | 95 of 100 | 906 of 1,000 |
 | Harness model (ResNet20) | | 94 of 100 | 930 of 1,000 |
-| **Compute time** (the homomorphic pipeline on the GPU) | **3.6 - 3.7 ms** | **154 - 155 ms** | **1.71 s** |
-| Worker time for the query (the compute time, and converting and moving the ciphertexts) | 9 - 11 ms | 0.31 - 0.34 s | 2.9 s |
-| Harness encrypted computation stage | 0.07 s | 0.37 - 0.40 s | 3.0 s |
-| Key generation | 5.7 s | 6.0 s | 5.7 s |
-| Input encryption stage | 3.1 - 3.2 s | 4.1 - 4.2 s | 13.4 - 13.6 s |
-| Result decryption stage | 3.1 - 3.2 s | 3.2 - 3.3 s | 3.6 s |
-| Evaluation key | 415.5 MB | 415.5 MB | 415.5 MB |
-| Cryptographic context | 277.6 KB | 277.5 KB | 277.5 KB |
+| **Compute time** (the homomorphic pipeline on the GPU) | **3.3 - 3.4 ms** | **137 ms** | **1.52 s** |
+| Worker time for the query (the compute time, and converting and moving the ciphertexts) | 8 - 9 ms | 0.27 - 0.32 s | 2.7 s |
+| Harness encrypted computation stage | 0.07 s | 0.34 - 0.39 s | 2.8 s |
+| Key generation | 5.6 s | 5.6 s | 5.6 s |
+| Input encryption stage | 3.1 - 3.4 s | 3.8 - 3.9 s | 13.5 - 13.8 s |
+| Result decryption stage | 3.1 - 3.2 s | 3.2 - 3.4 s | 3.6 - 3.7 s |
+| Evaluation key | 401.5 MB | 401.5 MB | 401.5 MB |
+| Cryptographic context | 277.5 KB | 277.3 KB | 277.3 KB |
 | Encrypted query | 1.3 MB | 125.0 MB | 1.2 GB |
 | Encrypted result | 512.1 KB | 512.1 KB | 512.1 KB |
-| Peak GPU memory | 4.5 GiB | 7.9 GiB | 38.3 GiB |
+| Peak GPU memory | 4.6 GiB | 7.9 GiB | 38.0 GiB |
 
-* The compute time per image is 3.7 ms for one image, 1.5 ms in the 100-image query and 1.7 ms in the 1,000-image
+* The compute time per image is 3.4 ms for one image, 1.4 ms in the 100-image query and 1.5 ms in the 1,000-image
   query.
 * The input encryption and result decryption stages each include about 3 s of starting the stage's script and
   loading the client.
@@ -202,14 +206,14 @@ synchronizations, in seconds:
 
 | Step | Single | Small | Medium |
 |---|---:|---:|---:|
-| Reading the query from its file | 0.0007 | 0.10 | 1.04 |
-| Deserializing it and copying it to the GPU | 0.0009 | 0.011 | 0.096 |
-| Expanding the ciphertexts' seeded halves on the GPU | 0.0003 | 0.0016 | 0.020 |
-| The model: its CUDA graph's replay | 0.0037 | 0.192 | 2.113 |
-| The model: the rest of its step, around the replay | 0.0038 | 0.004 | 0.009 |
-| Serializing the result and writing its file | 0.0008 | 0.0009 | 0.0012 |
-| Not covered by the timed steps, the result's copy to the CPU among them | 0.0012 | 0.016 | 0.19 |
-| **Worker time for the query** | **0.0114** | **0.327** | **3.47** |
+| Reading the query from its file | 0.0004 | 0.10 | 0.93 |
+| Deserializing it and copying it to the GPU | 0.0006 | 0.012 | 0.098 |
+| Expanding the ciphertexts' seeded halves on the GPU | 0.0003 | 0.0016 | 0.021 |
+| The model: its CUDA graph's replay | 0.0034 | 0.137 | 1.521 |
+| The model: the rest of its step, around the replay | 0.0036 | 0.004 | 0.007 |
+| Serializing the result and writing its file | 0.0006 | 0.0007 | 0.0008 |
+| Not covered by the timed steps, the result's copy to the CPU among them | 0.0007 | 0.019 | 0.15 |
+| **Worker time for the query** | **0.0096** | **0.277** | **2.73** |
 
 The local worker gets the query as a file on the same disk and writes the result to one, so reading and writing
 those files is part of this setup only: a deployed worker receives the query and sends the result over the network.

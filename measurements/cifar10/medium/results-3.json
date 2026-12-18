@@ -2,32 +2,32 @@
   "model_name": "w3wqg",
   "dataset_name": "cifar10",
   "Timing": {
-    "Test dataset generation": "21.1974s",
-    "Communication: Get cryptographic context": "0.0619s",
-    "Key Generation": "5.7281s",
-    "Communication: Upload evaluation key": "0.5473s",
-    "Encrypted model preprocessing": "0.0004s",
-    "Input generation": "5.7773s",
-    "Input preprocessing": "3.5603s",
-    "Input encryption": "13.5012s",
-    "Encrypted computation": "2.9837s",
-    "Result decryption": "3.5905s",
-    "Result postprocessing": "0.0003s",
-    "Harness: Run inference for harness plaintext model": "5.186s",
-    "Harness: Run quality check": "0.0014s",
-    "Total": "62.1357s"
+    "Test dataset generation": "21.114s",
+    "Communication: Get cryptographic context": "0.0614s",
+    "Key Generation": "5.6258s",
+    "Communication: Upload evaluation key": "0.5196s",
+    "Encrypted model preprocessing": "0.0003s",
+    "Input generation": "5.8384s",
+    "Input preprocessing": "3.7351s",
+    "Input encryption": "13.7191s",
+    "Encrypted computation": "2.8052s",
+    "Result decryption": "3.5752s",
+    "Result postprocessing": "0.0004s",
+    "Harness: Run inference for harness plaintext model": "5.159s",
+    "Harness: Run quality check": "0.0015s",
+    "Total": "62.1551s"
   },
   "Bandwidth": {
-    "Cryptographic Context": "277.5K",
-    "Public and evaluation keys": "415.5M",
+    "Cryptographic Context": "277.3K",
+    "Public and evaluation keys": "401.5M",
     "Encrypted input": "1.2G",
     "Encrypted results": "512.1K"
   },
   "Quality": {
     "Encrypted model quality": {
-      "correct_predictions": 908,
+      "correct_predictions": 906,
       "total_samples": 1000,
-      "accuracy": 0.908
+      "accuracy": 0.906
     },
     "Harness model quality": {
       "correct_predictions": 930,
@@ -36,7 +36,7 @@
     }
   },
   "Server Reported": {
-    "Encrypted computation": "1.7078s",
-    "Worker query handling": "2.9212s"
+    "Encrypted computation": "1.5183s",
+    "Worker query handling": "2.7406s"
   }
 }
