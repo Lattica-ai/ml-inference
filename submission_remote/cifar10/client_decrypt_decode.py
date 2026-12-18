@@ -1,14 +1,15 @@
-"""Stage 8: decrypt each image's class scores and write the highest class as the harness's prediction, one line per
-image in the images' order."""
+"""Stage 8: decrypt the batch's result. Stage 9 reads the images' class scores from it."""
 import sys
+
+import torch
 
 import submission_utils
 
 paths = submission_utils.init(sys.argv)
 
-with submission_utils.get_lattica_client() as client:
+with submission_utils.get_lattica_client(paths) as client:
     key = client.keys.load(paths.KEY_DIR)
-    labels = [int(client.query.decrypt(paths.ct_download_path(image).read_bytes(), key=key).argmax())
-              for image in range(paths.NUM_IMAGES)]
+    result = client.query.decrypt(paths.RESULT_PATH.read_bytes(), key=key)
 
-paths.PREDICTIONS_PATH.write_text("".join(f"{label}\n" for label in labels))
+paths.DECRYPTED_PATH.parent.mkdir(parents=True, exist_ok=True)
+torch.save(result, paths.DECRYPTED_PATH)

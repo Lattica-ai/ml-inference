@@ -17,12 +17,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "harness"))
 from params import InstanceParams  # noqa: E402
 
-# The public model the remote worker runs: ResNet20 on CIFAR-10, one image per query
-MODEL_ID = "resnet20"
+# The model the remote worker runs for each size, the size's whole batch as one query: the one-image network for
+# Single, and the batched network for 100 and for 1,000 images for Small and Medium
+MODEL_IDS = ["PrismaNet5", "PrismaNet5-100", "PrismaNet5-1000"]
 
-# Runs reuse one token, so each run replaces its key on the worker instead of adding one.
 # A new token is fetched a day before it expires.
-TOKEN_PATH = Path(__file__).resolve().parent / ".access_token"
 TOKEN_MIN_VALIDITY = 24 * 3600   # seconds
 
 
@@ -30,23 +29,20 @@ class LocalFilePaths:
     def __init__(self, params: InstanceParams) -> None:
         io_dir = params.iodir()
 
+        self.MODEL_ID           = MODEL_IDS[params.get_size()]
         self.NUM_IMAGES         = params.get_batch_size()
         self.TEST_PIXELS_PATH   = params.get_test_input_file()
+        self.TOKEN_PATH         = Path(__file__).resolve().parent / f".access_token_{self.MODEL_ID}"
         self.CONTEXT_PATH       = io_dir / "client_data" / "initialization.bin"   # as the backend sends it
         self.KEY_DIR            = io_dir / "secret_key" / "bundle"   # the client's key, the secret key included
         self.PUBLIC_KEYS_DIR    = io_dir / "public_keys"             # the evaluation key the worker gets
         self.PREPROCESSED_PATH  = params.io_intermediate_dir() / "images.pt"
-        self.CT_UPLOAD_DIR      = io_dir / "ciphertexts_upload"
-        self.CT_DOWNLOAD_DIR    = io_dir / "ciphertexts_download"
+        # The whole batch is one query, with one encrypted result
+        self.QUERY_PATH         = io_dir / "ciphertexts_upload" / "query.bin"
+        self.RESULT_PATH        = io_dir / "ciphertexts_download" / "result.bin"
+        self.DECRYPTED_PATH     = params.io_intermediate_dir() / "result.pt"   # stage 8's output, stage 9's input
         self.SERVER_REPORT_PATH = io_dir / "server_reported_steps.json"
         self.PREDICTIONS_PATH   = params.get_encrypted_model_predictions_file()
-
-    # Each image is one query, so each image has its own encrypted query and result
-    def ct_upload_path(self, image: int) -> Path:
-        return self.CT_UPLOAD_DIR / f"image-{image:05d}.bin"
-
-    def ct_download_path(self, image: int) -> Path:
-        return self.CT_DOWNLOAD_DIR / f"scores-{image:05d}.bin"
 
 
 def init(argv: list[str]) -> LocalFilePaths:
@@ -67,25 +63,25 @@ def _token_expiry(token: str) -> float:
     return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["exp"]
 
 
-def get_demo_token() -> str:
-    """A query token for the public model: the one at TOKEN_PATH, unless it expires within TOKEN_MIN_VALIDITY."""
-    if TOKEN_PATH.exists():
-        token = TOKEN_PATH.read_text()
+def get_demo_token(paths: LocalFilePaths) -> str:
+    """A query token for the size's model: the saved one, unless it expires within TOKEN_MIN_VALIDITY."""
+    if paths.TOKEN_PATH.exists():
+        token = paths.TOKEN_PATH.read_text()
         if _token_expiry(token) - time.time() > TOKEN_MIN_VALIDITY:
             return token
 
     with BackendAPI(client_info=ClientInfo.from_package("lattica_query"), theme=QUERY_THEME) as backend:
         response = backend.call("api/token/generate_token_demo", {
-            "modelId": MODEL_ID,
+            "modelId": paths.MODEL_ID,
             "tokenName": f"ml-inference-cifar10-{secrets.token_hex(4)}",
         })
-    TOKEN_PATH.write_text(response["token"])
+    paths.TOKEN_PATH.write_text(response["token"])
     return response["token"]
 
 
-def get_lattica_client() -> QueryClient:
+def get_lattica_client(paths: LocalFilePaths) -> QueryClient:
     """The model's client, with the token that stage 2.1 took."""
-    return QueryClient(QueryToken(TOKEN_PATH.read_text()))
+    return QueryClient(QueryToken(paths.TOKEN_PATH.read_text()))
 
 
 def fetch_context(token: str) -> bytes:
