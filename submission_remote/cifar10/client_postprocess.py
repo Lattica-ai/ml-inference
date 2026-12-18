@@ -1,12 +1,5 @@
 """Stage 9: read the images' class scores from the decrypted result and write each image's highest class as the
-harness's prediction, one line per image in the images' order.
-
-The one-image model's result is the image's ten scores. A batched model's result holds the values of all n slots of
-the ring and mixes its images' scores: with w_j = exp(2 pi i 5**j / (4 n)), value PERIOD k + c is the sum over the
-images b of w_(PERIOD k + c)**b times image b's score for class c. For each class these are n / PERIOD equations
-whose matrix has orthogonal columns of norm sqrt(n / PERIOD), so image b's score for class c is the sum over k of
-conj(w_(PERIOD k + c)**b) times value PERIOD k + c, divided by n / PERIOD."""
-import math
+harness's prediction, one line per image in the images' order."""
 import sys
 
 import torch
@@ -18,12 +11,18 @@ CLASSES = 10
 
 
 def separate(result: torch.Tensor, images: int) -> torch.Tensor:
-    """The images' class scores [images, CLASSES] from a batched model's result."""
+    """The images' class scores [images, CLASSES] from a batched model's result.
+
+    The result holds the values of all n slots of the ring and mixes the images' scores: with
+    w_j = exp(2 pi i 5**j / (4 n)), value PERIOD k + c is the sum over the images b of w_(PERIOD k + c)**b times image
+    b's score for class c. For each class these are n / PERIOD equations whose matrix has orthogonal columns of norm
+    sqrt(n / PERIOD), so image b's score for class c is the sum over k of conj(w_(PERIOD k + c)**b) times value
+    PERIOD k + c, divided by n / PERIOD."""
     n = result.numel()   # the ring's slots, all of which the result holds
     # powers[b, k, c] = w_(PERIOD k + c)**b, with the exponents b 5**j reduced mod 4 n as integers
     roots = torch.tensor([pow(5, j, 4 * n) for j in range(n)])
     exponents = torch.arange(images)[:, None] * roots[None, :] % (4 * n)
-    powers = torch.exp(2j * math.pi * exponents.double() / (4 * n)).reshape(images, n // PERIOD, PERIOD)
+    powers = torch.exp(2j * torch.pi * exponents.double() / (4 * n)).reshape(images, n // PERIOD, PERIOD)
     mixed = result.to(torch.complex128).reshape(n // PERIOD, PERIOD)
     return torch.einsum("bkc,kc->bc", powers.conj(), mixed).real[:, :CLASSES] * PERIOD / n
 
