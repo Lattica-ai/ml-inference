@@ -1,8 +1,9 @@
 # Lattica CIFAR-10 Submission
 
 This is Lattica's submission to the CIFAR-10 workload of the FHE benchmarking suite's ML inference benchmark. It
-runs a CIFAR-10 network that Lattica trained for this benchmark under RNS-CKKS on a remote Lattica worker with a
-GPU. The client is this folder's code with the [`lattica-query`](https://pypi.org/project/lattica-query/) package.
+runs PrismaNet5, a CIFAR-10 network that Lattica trained for this benchmark, under RNS-CKKS on a remote Lattica
+worker with a GPU. The client is this folder's code with the
+[`lattica-query`](https://pypi.org/project/lattica-query/) package.
 
 This document describes the workload structure, the model, the cryptographic parameters, the circuit, the measured
 performance with a comparison to the suite's reference, and how to run the submission.
@@ -25,7 +26,8 @@ This submission covers three instance sizes, each as one query:
 
 ## The model
 
-The model is a convolutional network built to take one bootstrap per image. It is not the harness's ResNet20.
+The model, PrismaNet5, is a convolutional network built to take one bootstrap per image. It is not the harness's
+ResNet20.
 
 | Layer | Operation | Output |
 |-------|-----------|--------|
@@ -213,8 +215,8 @@ and the result's way back as `Upload time`.
 Relative to the reference implementation provided with the benchmark suite, ResNet-20 with FHEON's diagonal
 primitives on OpenFHE, a CPU run: the three runs of each size in the suite's
 [`measurements/cifar10`](https://github.com/fhe-benchmarking/ml-inference/tree/main/measurements/cifar10). The
-reference has runs of Single and Small only. Lattica runs its own network (see [The model](#the-model)), not
-ResNet-20.
+reference has runs of Single and Small only. Lattica runs its own network, PrismaNet5 (see
+[The model](#the-model)), not ResNet-20.
 
 | **Stage** | **Lattica, Single** | **Reference, Single** | **Lattica, Small** | **Reference, Small** |
 | --- | --- | --- | --- | --- |
@@ -268,9 +270,9 @@ python3 -m venv bmenv
 source bmenv/bin/activate
 pip install -r requirements.txt
 export LATTICA_BE_URL=<the worker's address>
-python3 harness/run_submission.py 0 --dataset cifar10 --model w3wqg --remote --num_runs 3
-python3 harness/run_submission.py 1 --dataset cifar10 --model w3wqg --remote --num_runs 3
-python3 harness/run_submission.py 2 --dataset cifar10 --model w3wqg --remote --num_runs 3
+python3 harness/run_submission.py 0 --dataset cifar10 --model PrismaNet5 --remote --num_runs 3
+python3 harness/run_submission.py 1 --dataset cifar10 --model PrismaNet5 --remote --num_runs 3
+python3 harness/run_submission.py 2 --dataset cifar10 --model PrismaNet5 --remote --num_runs 3
 ```
 
 Notes on what the harness reports:

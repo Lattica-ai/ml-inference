@@ -19,7 +19,7 @@ from params import InstanceParams  # noqa: E402
 
 # The model the remote worker runs for each size, the size's whole batch as one query: the one-image network for
 # Single, and the batched network for 100 and for 1,000 images for Small and Medium
-MODEL_IDS = ["cifar10-w3wqg", "cifar10-w3wqg-100", "cifar10-w3wqg-1000"]
+MODEL_IDS = ["PrismaNet5", "PrismaNet5-100", "PrismaNet5-1000"]
 
 # A new token is fetched a day before it expires.
 TOKEN_MIN_VALIDITY = 24 * 3600   # seconds
