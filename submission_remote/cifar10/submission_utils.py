@@ -1,5 +1,4 @@
-"""Shared by the submission's stages: the instance's files, the model each instance runs, the access token, the
-client and the server's timing."""
+"""Shared by the submission's stages: the instance's files, the access token, the client and the server's timing."""
 import base64
 import json
 import secrets
@@ -18,15 +17,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "harness"))
 from params import InstanceParams  # noqa: E402
 
-HERE = Path(__file__).resolve().parent
+# The model the remote worker runs for each size, the size's whole batch as one query: the one-image network for
+# Single, and the batched network for 100 and for 1,000 images for Small and Medium
+MODEL_IDS = ["PrismaNet5", "PrismaNet5-100", "PrismaNet5-1000"]
 
-# The images of one query at each instance size (Single, Small, Medium): each size is one query. The single image
-# runs the one-image model, and each batched size its own batched model.
-QUERY_IMAGES = (1, 100, 1000)
-# The public models the remote worker runs, by the number of images in a query
-MODEL_IDS = {1: "cifar10-w3wqg", 100: "cifar10-w3wqg-100", 1000: "cifar10-w3wqg-1000"}
-
-# Runs reuse one token per model, so each run replaces its key on the worker instead of adding one.
 # A new token is fetched a day before it expires.
 TOKEN_MIN_VALIDITY = 24 * 3600   # seconds
 
@@ -35,28 +29,20 @@ class LocalFilePaths:
     def __init__(self, params: InstanceParams) -> None:
         io_dir = params.iodir()
 
-        self.SIZE               = params.get_size()
+        self.MODEL_ID           = MODEL_IDS[params.get_size()]
         self.NUM_IMAGES         = params.get_batch_size()
-        self.QUERY_IMAGES       = QUERY_IMAGES[self.SIZE]
-        self.NUM_QUERIES        = self.NUM_IMAGES // self.QUERY_IMAGES
-        self.MODEL_ID           = MODEL_IDS[self.QUERY_IMAGES]
-        self.TOKEN_PATH         = HERE / f".access_token-{self.MODEL_ID}"
         self.TEST_PIXELS_PATH   = params.get_test_input_file()
+        self.TOKEN_PATH         = Path(__file__).resolve().parent / f".access_token_{self.MODEL_ID}"
         self.CONTEXT_PATH       = io_dir / "client_data" / "initialization.bin"   # as the backend sends it
         self.KEY_DIR            = io_dir / "secret_key" / "bundle"   # the client's key, the secret key included
         self.PUBLIC_KEYS_DIR    = io_dir / "public_keys"             # the evaluation key the worker gets
         self.PREPROCESSED_PATH  = params.io_intermediate_dir() / "images.pt"
-        self.CT_UPLOAD_DIR      = io_dir / "ciphertexts_upload"
-        self.CT_DOWNLOAD_DIR    = io_dir / "ciphertexts_download"
+        # The whole batch is one query, with one encrypted result
+        self.QUERY_PATH         = io_dir / "ciphertexts_upload" / "query.bin"
+        self.RESULT_PATH        = io_dir / "ciphertexts_download" / "result.bin"
+        self.DECRYPTED_PATH     = params.io_intermediate_dir() / "result.pt"   # stage 8's output, stage 9's input
         self.SERVER_REPORT_PATH = io_dir / "server_reported_steps.json"
         self.PREDICTIONS_PATH   = params.get_encrypted_model_predictions_file()
-
-    # Query q holds images q * QUERY_IMAGES to (q + 1) * QUERY_IMAGES - 1, and has its own encrypted query and result
-    def ct_upload_path(self, query: int) -> Path:
-        return self.CT_UPLOAD_DIR / f"query-{query:05d}.bin"
-
-    def ct_download_path(self, query: int) -> Path:
-        return self.CT_DOWNLOAD_DIR / f"result-{query:05d}.bin"
 
 
 def init(argv: list[str]) -> LocalFilePaths:
@@ -78,8 +64,7 @@ def _token_expiry(token: str) -> float:
 
 
 def get_demo_token(paths: LocalFilePaths) -> str:
-    """A query token for the instance's public model: the one at paths.TOKEN_PATH, unless it expires within
-    TOKEN_MIN_VALIDITY."""
+    """A query token for the size's model: the saved one, unless it expires within TOKEN_MIN_VALIDITY."""
     if paths.TOKEN_PATH.exists():
         token = paths.TOKEN_PATH.read_text()
         if _token_expiry(token) - time.time() > TOKEN_MIN_VALIDITY:

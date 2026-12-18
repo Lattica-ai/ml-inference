@@ -1,21 +1,21 @@
 {
-  "model_name": "w3wqg",
+  "model_name": "prismanet5",
   "dataset_name": "cifar10",
   "Timing": {
-    "Test dataset generation": "21.114s",
-    "Communication: Get cryptographic context": "0.0614s",
-    "Key Generation": "5.6258s",
-    "Communication: Upload evaluation key": "0.5196s",
-    "Encrypted model preprocessing": "0.0003s",
-    "Input generation": "5.8441s",
-    "Input preprocessing": "3.742s",
-    "Input encryption": "13.8392s",
-    "Encrypted computation": "2.8136s",
-    "Result decryption": "3.5759s",
-    "Result postprocessing": "0.0004s",
-    "Harness: Run inference for harness plaintext model": "5.0895s",
-    "Harness: Run quality check": "0.0015s",
-    "Total": "62.2274s"
+    "Test dataset generation": "9.0346s",
+    "Communication: Get cryptographic context": "1.018s",
+    "Key Generation": "2.4173s",
+    "Communication: Upload evaluation key": "2.6956s",
+    "Encrypted model preprocessing": "0.0002s",
+    "Input generation": "2.5848s",
+    "Input preprocessing": "1.4068s",
+    "Input encryption": "4.8257s",
+    "Encrypted computation": "23.8788s",
+    "Result decryption": "0.8903s",
+    "Result postprocessing": "0.9884s",
+    "Harness: Run inference for harness plaintext model": "2.1995s",
+    "Harness: Run quality check": "0.0004s",
+    "Total": "51.9404s"
   },
   "Bandwidth": {
     "Cryptographic Context": "277.3K",
@@ -25,9 +25,9 @@
   },
   "Quality": {
     "Encrypted model quality": {
-      "correct_predictions": 906,
+      "correct_predictions": 908,
       "total_samples": 1000,
-      "accuracy": 0.906
+      "accuracy": 0.908
     },
     "Harness model quality": {
       "correct_predictions": 930,
@@ -36,7 +36,8 @@
     }
   },
   "Server Reported": {
-    "Encrypted computation": "1.5193s",
-    "Worker query handling": "2.7448s"
+    "Encrypted computation": "1.3559s",
+    "Backend overhead": "0.0871s",
+    "Upload time": "21.073s"
   }
 }

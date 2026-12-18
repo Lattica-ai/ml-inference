@@ -1,1 +1,2 @@
-lattica-query>=2.26.0
+lattica-query==2.27.0
+lattica-fhe-core==0.40.0

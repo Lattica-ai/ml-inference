@@ -1,11 +1,12 @@
 # Lattica CIFAR-10 Submission
 
 This is Lattica's submission to the CIFAR-10 workload of the FHE benchmarking suite's ML inference benchmark. It
-runs a CIFAR-10 network that Lattica trained for this benchmark under RNS-CKKS on a remote Lattica worker with a
-GPU. The client is this folder's code with the [`lattica-query`](https://pypi.org/project/lattica-query/) package.
+runs PrismaNet5, a CIFAR-10 network that Lattica trained for this benchmark, under RNS-CKKS on a remote Lattica
+worker with a GPU. The client is this folder's code with the
+[`lattica-query`](https://pypi.org/project/lattica-query/) package.
 
 This document describes the workload structure, the model, the cryptographic parameters, the circuit, the measured
-performance, and how to run the submission.
+performance with a comparison to the suite's reference, and how to run the submission.
 
 ---
 
@@ -25,7 +26,8 @@ This submission covers three instance sizes, each as one query:
 
 ## The model
 
-The model is a convolutional network built to take one bootstrap per image. It is not the harness's ResNet20.
+The model, PrismaNet5, is a convolutional network built to take one bootstrap per image. It is not the harness's
+ResNet20.
 
 | Layer | Operation | Output |
 |-------|-----------|--------|
@@ -107,7 +109,7 @@ dimension 2**14 with the same secret. The same attack, counting the ring's rotat
 1. **Pack.** The 3x32x32 image becomes fifteen copies, one per color and stem tap: copy 5c + t is color c shifted
    by tap t, which is no shift or one pixel either way along x or along y, with zeros shifted in. They fill the
    first 15 of the 16 channels of a 32x32 map, laid out over the 2**14 slots.
-2. **Normalize and encrypt.** On the image's slots, the client block multiplies by 1 / (255 std) and adds
+2. **Normalize and encrypt.** On the image's slots, the client block multiplies by 1 / std and adds
    -mean / std. The shifted-in pixels and the empty channel stay zero, so the zero padding holds after
    normalization. The client encrypts at scale 2**26. The fresh ciphertext has a 244.3-bit modulus: the base q0
    (57 bits), six 26-bit primes and one 31-bit prime.
@@ -173,51 +175,67 @@ time in [Performance characteristics](#performance-characteristics).
 
 These numbers are from three harness runs of each size, in `measurements/cifar10`.
 
-**How they were measured.** The worker ran on the same machine as the client's stages, which talked to it
-directly: the numbers include no network and no backend around the worker. The machine has one NVIDIA RTX PRO 6000
-(96 GB) and two AMD EPYC 7642 processors. In these files, `Server Reported` holds the compute time as
-`Encrypted computation` and the worker's whole time for the query as `Worker query handling`. The measurements of
-the deployed models through `lattica-query`, which add the network, are still to be taken.
+**How they were measured.** The client ran on an AWS EC2 c8a.8xlarge in us-east-1 (AMD EPYC 9R45, 32 vCPUs,
+64 GB RAM) and reached the worker over the internet. The worker ran on one NVIDIA RTX PRO 6000 Blackwell
+Workstation Edition (96 GB) at a 600 W power limit. In these files, `Server Reported` holds the compute time as
+`Encrypted computation`, the backend's own time around it as `Backend overhead`, and the query's way to the worker
+and the result's way back as `Upload time`.
 
 | | Single | Small | Medium |
 |---|---:|---:|---:|
 | Images in the query | 1 | 100 | 1,000 |
-| Correct predictions | 1 of 1 | 95 of 100 | 906 of 1,000 |
+| Correct predictions | 1 of 1 | 95 of 100 | 905, 908 and 907 of 1,000 |
 | Harness model (ResNet20) | | 94 of 100 | 930 of 1,000 |
-| **Compute time** (the homomorphic pipeline on the GPU) | **3.3 - 3.4 ms** | **137 ms** | **1.52 s** |
-| Worker time for the query (the compute time, and converting and moving the ciphertexts) | 8 - 9 ms | 0.27 - 0.32 s | 2.7 s |
-| Harness encrypted computation stage | 0.07 s | 0.34 - 0.39 s | 2.8 s |
-| Key generation | 5.6 s | 5.6 s | 5.6 s |
-| Input encryption stage | 3.1 - 3.4 s | 3.8 - 3.9 s | 13.5 - 13.8 s |
-| Result decryption stage | 3.1 - 3.2 s | 3.2 - 3.4 s | 3.6 - 3.7 s |
+| **Compute time** (the homomorphic pipeline on the GPU) | **3.3 - 3.4 ms** | **132.5 - 132.6 ms** | **1.356 s** |
+| Backend time around the compute | 1.6 - 1.7 ms | 11.5 ms | 87 - 99 ms |
+| The query's way to the worker and the result's way back | 0.23 - 0.24 s | 2.5 s | 19.5 - 21.1 s |
+| Harness encrypted computation stage | 1.33 - 1.35 s | 3.7 - 3.8 s | 22.3 - 23.9 s |
+| Key generation | 2.3 s | 2.4 s | 2.4 s |
+| Evaluation key upload | 2.7 s | 2.7 s | 2.7 s |
+| Input encryption stage | 0.90 - 0.99 s | 1.16 - 1.32 s | 4.0 - 4.8 s |
+| Result decryption stage | 0.90 - 0.96 s | 0.89 - 0.90 s | 0.89 - 0.90 s |
 | Evaluation key | 401.5 MB | 401.5 MB | 401.5 MB |
 | Cryptographic context | 277.5 KB | 277.3 KB | 277.3 KB |
 | Encrypted query | 1.3 MB | 125.0 MB | 1.2 GB |
 | Encrypted result | 512.1 KB | 512.1 KB | 512.1 KB |
-| Peak GPU memory | 4.6 GiB | 7.9 GiB | 38.0 GiB |
+| GPU memory of the worker process | 2.8 GiB | 5.7 GiB | 28.8 GiB |
 
-* The compute time per image is 3.4 ms for one image, 1.4 ms in the 100-image query and 1.5 ms in the 1,000-image
-  query.
-* The input encryption and result decryption stages each include about 3 s of starting the stage's script and
-  loading the client.
+* The compute time per image is 3.3 ms for one image, 1.33 ms in the 100-image query and 1.36 ms in the
+  1,000-image query.
+* Most client stages take about 0.8 - 1 s, which is mostly starting the stage's Python process with its imports.
+* The 1,000-image query is 1.25 GB, and its upload takes about 20 s of the encrypted computation stage. Stage 7 gives
+  the upload 10 minutes: `lattica-query` 2.27.0 otherwise allows 10 s, which a query this size exceeds over the
+  internet.
+* The GPU memory is each worker process's, from `nvidia-smi` after the runs, its CUDA context included.
 
-**The worker's time for a query, step by step.** One run of each size with every step timed, each between two device
-synchronizations, in seconds:
+---
 
-| Step | Single | Small | Medium |
-|---|---:|---:|---:|
-| Reading the query from its file | 0.0004 | 0.10 | 0.93 |
-| Deserializing it and copying it to the GPU | 0.0006 | 0.012 | 0.098 |
-| Expanding the ciphertexts' seeded halves on the GPU | 0.0003 | 0.0016 | 0.021 |
-| The model: its CUDA graph's replay | 0.0034 | 0.137 | 1.521 |
-| The model: the rest of its step, around the replay | 0.0036 | 0.004 | 0.007 |
-| Serializing the result and writing its file | 0.0006 | 0.0007 | 0.0008 |
-| Not covered by the timed steps, the result's copy to the CPU among them | 0.0007 | 0.019 | 0.15 |
-| **Worker time for the query** | **0.0096** | **0.277** | **2.73** |
+## Comparative reference
 
-The local worker gets the query as a file on the same disk and writes the result to one, so reading and writing
-those files is part of this setup only: a deployed worker receives the query and sends the result over the network.
-The copy to the GPU is almost all of the deserializing step.
+Relative to the reference implementation provided with the benchmark suite, ResNet-20 with FHEON's diagonal
+primitives on OpenFHE, a CPU run: the three runs of each size in the suite's
+[`measurements/cifar10`](https://github.com/fhe-benchmarking/ml-inference/tree/main/measurements/cifar10). The
+reference has runs of Single and Small only. Lattica runs its own network, PrismaNet5 (see
+[The model](#the-model)), not ResNet-20.
+
+| **Stage** | **Lattica, Single** | **Reference, Single** | **Lattica, Small** | **Reference, Small** |
+| --- | --- | --- | --- | --- |
+| **Key Generation** | 2.3 s, plus 2.7 s to upload the evaluation key | 16.8 s | 2.4 s, plus 2.7 s to upload the evaluation key | 22.4 s |
+| **Encrypted model preprocessing** | 0 s (the model is on the worker) | 5.5 ms | 0 s (the model is on the worker) | 17.1 ms |
+| **Input encryption** | 0.90 - 0.99 s | 0.34 - 0.41 s | 1.16 - 1.32 s | 6.35 - 6.70 s |
+| **Encrypted computation** | 3.3 - 3.4 ms computing on the GPU; 1.33 - 1.35 s for the whole stage, network included | 140.0 - 142.8 s | 132.5 - 132.6 ms computing on the GPU; 3.7 - 3.8 s for the whole stage, network included | 14,349 - 14,370 s |
+| **Result decryption** | 0.90 - 0.96 s | 0.30 - 0.49 s | 0.89 - 0.90 s | 8.45 - 8.65 s |
+| **Public & evaluation keys** | 401.5 M | 26.8 G | 401.5 M | 26.8 G |
+| **Encrypted input** | 1.3 M | 22.0 M | 125.0 M | 2.1 G |
+| **Encrypted result** | 512.1 K | 4.0 M | 512.1 K | 400.3 M |
+
+* The encrypted computation is about **42,000x faster** on Single and **108,000x** on Small in the computation on
+  the GPU alone, and about **105x** and **3,800x** in the harness's whole encrypted computation stage, against the
+  reference's local stage. Lattica's stage includes the query's round trip over the internet and the stage's
+  Python start-up.
+* The keys are **68x** smaller, the encrypted input about **17x**, and the encrypted result **8x** on Single and
+  **800x** on Small.
+* On Small, Lattica gets 95 of the 100 images right and the reference 93.
 
 ---
 
@@ -227,13 +245,13 @@ The copy to the GPU is almost all of the deserializing step.
 |------:|--------|--------------|
 | 2.1 | `server_get_params` | Takes an access token for the size's model and fetches the model's cryptographic context from the backend. |
 | 2.2 | `client_key_generation` | Rebuilds the context's lookup tables and generates the key locally. |
-| 2.3 | `server_upload_ek` | Uploads the evaluation key, which the worker preprocesses. |
+| 2.3 | `server_upload_ek` | Uploads the evaluation key. |
 | 3 | none | Nothing to run: the model is already deployed on the worker. |
-| 5 | `client_preprocess_input` | Scales the images' pixels to 0-255 and lays each image out as the model's slot vector. |
+| 5 | `client_preprocess_input` | Lays each image's pixels out as the model's slot vector. |
 | 6 | `client_encode_encrypt_input` | Normalizes and encrypts the images as one query of 1, 100 or 1,000 images. |
 | 7 | `server_encrypted_compute` | Sends the query to the worker, which computes the encrypted class scores. Saves the worker's timing. |
-| 8 | `client_decrypt_decode` | Decrypts the result, reads each image's class scores from it and writes each image's highest class to the harness's predictions file. |
-| 9 | none | Nothing to run. |
+| 8 | `client_decrypt_decode` | Decrypts the result. |
+| 9 | `client_postprocess` | Reads each image's class scores from the decrypted result and writes each image's highest class to the harness's predictions file. |
 
 Single, Small and Medium run three public models, for 1, 100 and 1,000 images per query. The secret key never
 leaves the client: the worker gets the evaluation key, the encrypted query and nothing else. The worker returns one
@@ -243,27 +261,28 @@ ciphertext per query, and the class scores are the only values the client decryp
 
 ## Running the submission
 
-Install the harness's dependencies as the top-level README describes, then run an instance size from the repository
-root. The harness installs this folder's `requirements.txt` (`lattica-query`) itself.
+Install the harness's dependencies as the top-level README describes, set `LATTICA_BE_URL` to the worker's address
+(given separately), then run the sizes from the repository root. The harness installs this folder's
+`requirements.txt` (`lattica-query` and `lattica-fhe-core`) itself.
 
 ```console
 python3 -m venv bmenv
 source bmenv/bin/activate
 pip install -r requirements.txt
-python3 harness/run_submission.py 1 --dataset cifar10 --model w3wqg --remote --num_runs 3
+export LATTICA_BE_URL=<the worker's address>
+python3 harness/run_submission.py 0 --dataset cifar10 --model PrismaNet5 --remote --num_runs 3
+python3 harness/run_submission.py 1 --dataset cifar10 --model PrismaNet5 --remote --num_runs 3
+python3 harness/run_submission.py 2 --dataset cifar10 --model PrismaNet5 --remote --num_runs 3
 ```
-
-The submission needs no account: the models are public, and stage 2.1 takes a demo token for the size's model.
 
 Notes on what the harness reports:
 
-* **Server Reported.** `Encrypted computation` is the worker's own time for the homomorphic pipeline on the GPU.
-  Through the deployed models, `Backend overhead` is the backend's own time around it and `Upload time` the query's
-  way to the worker and the result's way back. With the local worker of the measurements above, there is no
-  backend and no upload, and `Worker query handling` is the worker's whole time for the query, step by step in the
-  table above. The harness's `Encrypted computation` stage is the query's whole round trip.
+* **Server Reported.** `Encrypted computation` is the worker's own time for the homomorphic pipeline on the GPU,
+  `Backend overhead` the backend's own time around it, and `Upload time` the query's way to the worker and the
+  result's way back. The harness's `Encrypted computation` stage is the query's whole round trip: its upload, the
+  backend and the result's download included.
 * **Encrypted model preprocessing** reads zero: the model is compiled on Lattica's backend and stays on the
   server.
-* **Key Generation** is local. The evaluation key's upload and the worker's preprocessing of it are the
-  harness's `Communication: Upload evaluation key` step.
+* **Key Generation** is local. The evaluation key's upload is the harness's `Communication: Upload evaluation key`
+  step.
 * **Public and evaluation keys** is the evaluation key, the part of the key the worker gets.

@@ -1,4 +1,4 @@
-"""Stage 2.3: upload the evaluation key to the remote worker, which preprocesses it."""
+"""Stage 2.3: upload the evaluation key to the remote worker."""
 import sys
 
 import submission_utils
