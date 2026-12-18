@@ -1,5 +1,4 @@
-"""Stage 2.1: get an access token for the instance's public model and the model's cryptographic context from the
-remote backend."""
+"""Stage 2.1: get an access token for the size's model and its cryptographic context from the remote backend."""
 import sys
 
 import submission_utils

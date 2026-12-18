@@ -5,7 +5,7 @@ runs a CIFAR-10 network that Lattica trained for this benchmark under RNS-CKKS o
 GPU. The client is this folder's code with the [`lattica-query`](https://pypi.org/project/lattica-query/) package.
 
 This document describes the workload structure, the model, the cryptographic parameters, the circuit, the measured
-performance, and how to run the submission.
+performance with a comparison to the suite's reference, and how to run the submission.
 
 ---
 
@@ -107,7 +107,7 @@ dimension 2**14 with the same secret. The same attack, counting the ring's rotat
 1. **Pack.** The 3x32x32 image becomes fifteen copies, one per color and stem tap: copy 5c + t is color c shifted
    by tap t, which is no shift or one pixel either way along x or along y, with zeros shifted in. They fill the
    first 15 of the 16 channels of a 32x32 map, laid out over the 2**14 slots.
-2. **Normalize and encrypt.** On the image's slots, the client block multiplies by 1 / (255 std) and adds
+2. **Normalize and encrypt.** On the image's slots, the client block multiplies by 1 / std and adds
    -mean / std. The shifted-in pixels and the empty channel stay zero, so the zero padding holds after
    normalization. The client encrypts at scale 2**26. The fresh ciphertext has a 244.3-bit modulus: the base q0
    (57 bits), six 26-bit primes and one 31-bit prime.
@@ -221,19 +221,47 @@ The copy to the GPU is almost all of the deserializing step.
 
 ---
 
+## Comparative reference
+
+Relative to the reference implementation provided with the benchmark suite, ResNet-20 with FHEON's diagonal
+primitives on OpenFHE, a CPU run: the three runs of each size in the suite's
+[`measurements/cifar10`](https://github.com/fhe-benchmarking/ml-inference/tree/main/measurements/cifar10). The
+reference has runs of Single and Small only. Lattica runs its own network (see [The model](#the-model)), not
+ResNet-20.
+
+| **Stage** | **Lattica, Single** | **Reference, Single** | **Lattica, Small** | **Reference, Small** |
+| --- | --- | --- | --- | --- |
+| **Key Generation** | 5.6 s, plus 0.5 s to upload the evaluation key | 16.8 s | 5.6 s, plus 0.5 s to upload the evaluation key | 22.4 s |
+| **Encrypted model preprocessing** | 0 s (the model is on the worker) | 5.5 ms | 0 s (the model is on the worker) | 17.1 ms |
+| **Input encryption** | 3.07 - 3.41 s | 0.34 - 0.41 s | 3.84 - 3.88 s | 6.35 - 6.70 s |
+| **Encrypted computation** | 3.3 - 3.4 ms computing on the GPU; 8 - 9 ms for the worker's whole handling of the query | 140.0 - 142.8 s | 137 ms computing on the GPU; 0.27 - 0.32 s for the worker's whole handling of the query | 14,349 - 14,370 s |
+| **Result decryption** | 3.15 - 3.17 s | 0.30 - 0.49 s | 3.22 - 3.44 s | 8.45 - 8.65 s |
+| **Public & evaluation keys** | 401.5 M | 26.8 G | 401.5 M | 26.8 G |
+| **Encrypted input** | 1.3 M | 22.0 M | 125.0 M | 2.1 G |
+| **Encrypted result** | 512.1 K | 4.0 M | 512.1 K | 400.3 M |
+
+* The encrypted computation is about **42,000x faster** on Single and **105,000x** on Small in the computation on
+  the GPU alone, and about **16,000x** and **48,000x** with the worker's whole handling of the query, against the
+  reference's local encrypted computation stage. Neither includes the network.
+* The keys are **68x** smaller, the encrypted input about **17x**, and the encrypted result **8x** on Single and
+  **800x** on Small.
+* On Small, Lattica gets 95 of the 100 images right and the reference 93.
+
+---
+
 ## Stages
 
 | Stage | Script | What it does |
 |------:|--------|--------------|
 | 2.1 | `server_get_params` | Takes an access token for the size's model and fetches the model's cryptographic context from the backend. |
 | 2.2 | `client_key_generation` | Rebuilds the context's lookup tables and generates the key locally. |
-| 2.3 | `server_upload_ek` | Uploads the evaluation key, which the worker preprocesses. |
+| 2.3 | `server_upload_ek` | Uploads the evaluation key. |
 | 3 | none | Nothing to run: the model is already deployed on the worker. |
-| 5 | `client_preprocess_input` | Scales the images' pixels to 0-255 and lays each image out as the model's slot vector. |
+| 5 | `client_preprocess_input` | Lays each image's pixels out as the model's slot vector. |
 | 6 | `client_encode_encrypt_input` | Normalizes and encrypts the images as one query of 1, 100 or 1,000 images. |
 | 7 | `server_encrypted_compute` | Sends the query to the worker, which computes the encrypted class scores. Saves the worker's timing. |
-| 8 | `client_decrypt_decode` | Decrypts the result, reads each image's class scores from it and writes each image's highest class to the harness's predictions file. |
-| 9 | none | Nothing to run. |
+| 8 | `client_decrypt_decode` | Decrypts the result. |
+| 9 | `client_postprocess` | Reads each image's class scores from the decrypted result and writes each image's highest class to the harness's predictions file. |
 
 Single, Small and Medium run three public models, for 1, 100 and 1,000 images per query. The secret key never
 leaves the client: the worker gets the evaluation key, the encrypted query and nothing else. The worker returns one
@@ -253,8 +281,6 @@ pip install -r requirements.txt
 python3 harness/run_submission.py 1 --dataset cifar10 --model w3wqg --remote --num_runs 3
 ```
 
-The submission needs no account: the models are public, and stage 2.1 takes a demo token for the size's model.
-
 Notes on what the harness reports:
 
 * **Server Reported.** `Encrypted computation` is the worker's own time for the homomorphic pipeline on the GPU.
@@ -264,6 +290,6 @@ Notes on what the harness reports:
   table above. The harness's `Encrypted computation` stage is the query's whole round trip.
 * **Encrypted model preprocessing** reads zero: the model is compiled on Lattica's backend and stays on the
   server.
-* **Key Generation** is local. The evaluation key's upload and the worker's preprocessing of it are the
-  harness's `Communication: Upload evaluation key` step.
+* **Key Generation** is local. The evaluation key's upload is the harness's `Communication: Upload evaluation key`
+  step.
 * **Public and evaluation keys** is the evaluation key, the part of the key the worker gets.
