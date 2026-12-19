@@ -1,7 +1,9 @@
-import os
 import torch
-from resnet20 import ResNet20
-import numpy as np
+import prismanet5
+
+# The CIFAR-10 normalization that the network was trained with: (x - mean) / std per color
+MEAN = (0.4914, 0.4822, 0.4465)
+STD = (0.2023, 0.1994, 0.2010)
 
 
 def test_model(model, test_loader, device):
@@ -20,27 +22,13 @@ def test_model(model, test_loader, device):
     return accuracy
 
 
-def predict(pixels_file, model_path="cifar10_resnet20_model.pth", predictions_file='predictions.txt', device='cpu'):
+def predict(pixels_file, predictions_file='predictions.txt'):
     """
-    Load a trained ResNet20 and make predictions on pixel data from a file.
+    Run PrismaNet5 on pixel data from a file and save its predictions.
 
     Each line in `pixels_file` should contain 3072 float values (3*32*32), space-separated.
     """
-    device = torch.device(device)
-
-    channel_values = [16, 32, 64]
-    num_classes = 10
-    model = ResNet20(channel_values, num_classes).to(device)
-
-    if not os.path.exists(model_path):
-        raise FileNotFoundError(f"Model file not found: {model_path}")
-
-    model.load_state_dict(torch.load(model_path, map_location=device))
-    model.eval()
-
-    # CIFAR normalization
-    mean = np.array([0.4914, 0.4822, 0.4465], dtype=np.float32)
-    std = np.array([0.2023, 0.1994, 0.2010], dtype=np.float32)
+    model = prismanet5.load_model()
 
     pixel_data = []
     with open(pixels_file, 'r') as f:
@@ -53,19 +41,12 @@ def predict(pixels_file, model_path="cifar10_resnet20_model.pth", predictions_fi
     if not pixel_data:
         return []
 
-    tensors = []
-    for vals in pixel_data:
-        arr = np.asarray(vals, dtype=np.float32).reshape((3, 32, 32))
-        for c in range(3):
-            arr[c] = (arr[c] - mean[c]) / std[c]
-        tensors.append(torch.from_numpy(arr))
-
-    batch = torch.stack(tensors).to(device)
+    images = torch.tensor(pixel_data, dtype=torch.float64).reshape(-1, 3, 32, 32)
+    mean = torch.tensor(MEAN, dtype=torch.float64)[:, None, None]
+    std = torch.tensor(STD, dtype=torch.float64)[:, None, None]
 
     with torch.no_grad():
-        outputs = model(batch)
-        _, predicted = torch.max(outputs, 1)
-        predictions = predicted.cpu().numpy().tolist()
+        predictions = model((images - mean) / std).argmax(dim=1).tolist()
 
     with open(predictions_file, 'w') as out:
         for p in predictions:

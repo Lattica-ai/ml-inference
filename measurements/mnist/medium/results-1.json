@@ -1,28 +1,33 @@
 {
+  "model_name": "squaremlp",
+  "dataset_name": "mnist",
   "Timing": {
-    "Test dataset generation": "4.2678s",
-    "Key Generation": "0.966s",
-    "Encrypted model preprocessing": "0.0039s",
-    "Input generation": "2.0854s",
-    "Input preprocessing": "0.1812s",
-    "Input encryption": "29.4465s",
-    "Encrypted computation": "6505.6093s",
-    "Result decryption": "24.6866s",
-    "Result postprocessing": "0.0045s",
-    "Harness: Run inference for harness plaintext model": "1.8956s",
-    "Harness: Run quality check": "0.0005s",
-    "Total": "6569.1473s"
+    "Test dataset generation": "3.1999s",
+    "Communication: Get cryptographic context": "1.2067s",
+    "Key Generation": "0.8674s",
+    "Communication: Upload evaluation key": "1.1761s",
+    "Encrypted model preprocessing": "0.0001s",
+    "Input generation": "2.1133s",
+    "Input preprocessing": "0.8959s",
+    "Input encryption": "0.8753s",
+    "Encrypted computation": "1.4112s",
+    "Result decryption": "0.8266s",
+    "Result postprocessing": "0.7933s",
+    "Harness: Run inference for harness plaintext model": "1.5875s",
+    "Harness: Run quality check": "0.0003s",
+    "Total": "14.9538s"
   },
   "Bandwidth": {
-    "Public and evaluation keys": "1.0G",
-    "Encrypted input": "4.9G",
-    "Encrypted results": "1001.6M"
+    "Cryptographic Context": "613.8K",
+    "Public and evaluation keys": "128.2K",
+    "Encrypted input": "3.1M",
+    "Encrypted results": "640.1K"
   },
   "Quality": {
     "Encrypted model quality": {
-      "correct_predictions": 974,
+      "correct_predictions": 981,
       "total_samples": 1000,
-      "accuracy": 0.974
+      "accuracy": 0.981
     },
     "Harness model quality": {
       "correct_predictions": 981,
@@ -31,7 +36,8 @@
     }
   },
   "Server Reported": {
-    "Encrypted computation": "6377.964999999999s",
-    "Total": "6377.964999999999s"
+    "Encrypted computation": "6.4e-05s",
+    "Backend overhead": "0.002936s",
+    "Upload time": "0.28s"
   }
 }

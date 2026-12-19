@@ -1,36 +1,43 @@
 {
-  "model_name": "resnet20",
+  "model_name": "prismanet5",
   "dataset_name": "cifar10",
   "Timing": {
-    "Test dataset generation": "9.1738s",
-    "Key Generation": "22.392s",
-    "Encrypted model preprocessing": "0.0171s",
-    "Input generation": "2.1188s",
-    "Input preprocessing": "0.0024s",
-    "Input encryption": "6.6337s",
-    "Encrypted computation": "14348.9045s",
-    "Result decryption": "8.4484s",
-    "Result postprocessing": "0.0022s",
-    "Harness: Run inference for harness plaintext model": "1.9252s",
-    "Harness: Run quality check": "0.0005s",
-    "Total": "14399.6186s"
+    "Test dataset generation": "12.7802s",
+    "Communication: Get cryptographic context": "1.352s",
+    "Key Generation": "2.6117s",
+    "Communication: Upload evaluation key": "2.71s",
+    "Encrypted model preprocessing": "0.0001s",
+    "Input generation": "1.9134s",
+    "Input preprocessing": "0.874s",
+    "Input encryption": "1.2936s",
+    "Encrypted computation": "3.4988s",
+    "Result decryption": "0.9429s",
+    "Result postprocessing": "0.8306s",
+    "Harness: Run inference for harness plaintext model": "1.5581s",
+    "Harness: Run quality check": "0.0003s",
+    "Total": "30.3655s"
   },
   "Bandwidth": {
-    "Public and evaluation keys": "26.8G",
-    "Encrypted input": "2.1G",
-    "Encrypted results": "400.3M"
+    "Cryptographic Context": "277.3K",
+    "Public and evaluation keys": "401.5M",
+    "Encrypted input": "125.0M",
+    "Encrypted results": "512.1K"
   },
   "Quality": {
     "Encrypted model quality": {
-      "correct_predictions": 93,
+      "correct_predictions": 95,
       "total_samples": 100,
-      "accuracy": 0.93
+      "accuracy": 0.95
     },
     "Harness model quality": {
-      "correct_predictions": 93,
+      "correct_predictions": 95,
       "total_samples": 100,
-      "accuracy": 0.93
+      "accuracy": 0.95
     }
   },
-  "Server Reported": {}
+  "Server Reported": {
+    "Encrypted computation": "0.13277s",
+    "Backend overhead": "0.01123s",
+    "Upload time": "2.237s"
+  }
 }

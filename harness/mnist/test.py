@@ -1,7 +1,9 @@
 
-import os
 import torch
-import model as simple_ffn
+import model as square_mlp
+
+# The MNIST normalization that the network was trained with: (x - mean) / std
+MEAN, STD = 0.1307, 0.3081
 
 def test_model(model, test_loader, device):
     model.eval() # Set model to evaluation mode
@@ -19,29 +21,18 @@ def test_model(model, test_loader, device):
     return accuracy
 
 
-def predict(pixels_file, model_path="mnist_ffnn_model.pth", predictions_file='predictions.txt', device='cpu'):
+def predict(pixels_file, predictions_file='predictions.txt'):
     """
-    Load a trained model and make predictions on pixel data from a file.
+    Run SquareMLP on pixel data from a file and save its predictions.
     
     Args:
         pixels_file (str): Path to file containing pixel data (one sample per line, 784 values per line)
-        model_path (str): Path to the trained model file
         predictions_file (str): Path to save the predictions
-        device (str): Device to run inference on ('cpu' or 'cuda')
     
     Returns:
         list: List of predicted class labels
     """
-    # Set device
-    device = torch.device(device)
-    
-    # Load the trained model
-    model = simple_ffn.SimpleFFNN().to(device)
-    if not os.path.exists(model_path):
-        raise FileNotFoundError(f"Model file not found: {model_path}")
-    
-    model.load_state_dict(torch.load(model_path, map_location=device))
-    model.eval()  # Set model to evaluation mode
+    model = square_mlp.load_model()
     
     # Read pixel data from file
     pixel_data = []
@@ -53,17 +44,12 @@ def predict(pixels_file, model_path="mnist_ffnn_model.pth", predictions_file='pr
                 raise ValueError(f"Each line must contain exactly 784 pixel values, got {len(pixel_values)}")
             pixel_data.append(pixel_values)
     
-    # Convert to tensor and apply normalization (same as training)
-    # The pixel values should already be normalized (0-1), but we need to apply MNIST normalization
-    pixel_tensor = torch.tensor(pixel_data, dtype=torch.float32).to(device)
-    # Apply MNIST normalization: (pixel - mean) / std
-    pixel_tensor = (pixel_tensor - 0.1307) / 0.3081
+    # The pixels are in [0, 1]: apply the MNIST normalization
+    pixel_tensor = (torch.tensor(pixel_data, dtype=torch.float64) - MEAN) / STD
 
     # Make predictions
     with torch.no_grad():
-        outputs = model(pixel_tensor)
-        _, predicted = torch.max(outputs, 1)
-        predictions = predicted.cpu().numpy().tolist()
+        predictions = model(pixel_tensor).argmax(dim=1).tolist()
     
     # Save predictions to file
     with open(predictions_file, 'w') as f:

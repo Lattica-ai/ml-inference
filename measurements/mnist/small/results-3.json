@@ -1,37 +1,43 @@
 {
+  "model_name": "squaremlp",
+  "dataset_name": "mnist",
   "Timing": {
-    "Test dataset generation": "4.1259s",
-    "Key Generation": "0.9661s",
-    "Encrypted model preprocessing": "0.0037s",
-    "Input generation": "1.7866s",
-    "Input preprocessing": "0.0226s",
-    "Input encryption": "3.0741s",
-    "Encrypted computation": "648.4919s",
-    "Result decryption": "2.5439s",
-    "Result postprocessing": "0.0031s",
-    "Harness: Run inference for harness plaintext model": "1.7971s",
+    "Test dataset generation": "3.7058s",
+    "Communication: Get cryptographic context": "1.2015s",
+    "Key Generation": "0.8381s",
+    "Communication: Upload evaluation key": "1.1735s",
+    "Encrypted model preprocessing": "0.0001s",
+    "Input generation": "1.4121s",
+    "Input preprocessing": "0.8084s",
+    "Input encryption": "0.8544s",
+    "Encrypted computation": "1.4454s",
+    "Result decryption": "0.825s",
+    "Result postprocessing": "0.8007s",
+    "Harness: Run inference for harness plaintext model": "1.4137s",
     "Harness: Run quality check": "0.0002s",
-    "Total": "662.8152s"
+    "Total": "14.479s"
   },
   "Bandwidth": {
-    "Public and evaluation keys": "1.0G",
-    "Encrypted input": "500.3M",
-    "Encrypted results": "100.2M"
+    "Cryptographic Context": "613.8K",
+    "Public and evaluation keys": "128.2K",
+    "Encrypted input": "3.1M",
+    "Encrypted results": "640.1K"
   },
   "Quality": {
     "Encrypted model quality": {
-      "correct_predictions": 96,
+      "correct_predictions": 98,
       "total_samples": 100,
-      "accuracy": 0.96
+      "accuracy": 0.98
     },
     "Harness model quality": {
-      "correct_predictions": 100,
+      "correct_predictions": 98,
       "total_samples": 100,
-      "accuracy": 1.0
+      "accuracy": 0.98
     }
   },
   "Server Reported": {
-    "Encrypted computation": "635.545s",
-    "Total": "635.545s"
+    "Encrypted computation": "6.4e-05s",
+    "Backend overhead": "0.001936s",
+    "Upload time": "0.315s"
   }
 }
