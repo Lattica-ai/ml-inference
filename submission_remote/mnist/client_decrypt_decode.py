@@ -1,20 +1,15 @@
-import pickle
+"""Stage 8: decrypt the batch's class probabilities and write each image's most probable class as the harness's
+prediction, one line per image in the images' order."""
 import sys
-from lattica_query.serialization import api_serialization_utils
-import lattica_query.query_toolkit as toolkit_interface
 
 import submission_utils
-local_file_paths = submission_utils.init(int(sys.argv[1]))
 
-context = pickle.load(open(local_file_paths.PATH_CONTEXT, "rb"))
-sk = pickle.load(open(local_file_paths.PATH_SK, "rb"))
+paths = submission_utils.init(sys.argv)
 
-ct_res = pickle.load(open(local_file_paths.get_ct_download_path("batch"), "rb"))
-res = toolkit_interface.dec(context, sk, ct_res, False)
-res = api_serialization_utils.load_proto_tensor(res)
-if res.ndim == 1:
-    res = res.unsqueeze(0)
-results = res.argmax(axis=1).tolist()
+with submission_utils.get_lattica_client(paths) as client:
+    key = client.keys.load(paths.KEY_DIR)
+    probabilities = client.query.decrypt(paths.RESULT_PATH.read_bytes(), key=key)   # [images, 10]
 
-with open(local_file_paths.PREDICTIONS_PATH, "w") as f:
-    f.write("\n".join(str(int(r)) for r in results) + "\n")
+if tuple(probabilities.shape) != (paths.NUM_IMAGES, 10):
+    raise ValueError(f"expected {paths.NUM_IMAGES} x 10 probabilities, got {tuple(probabilities.shape)}")
+paths.PREDICTIONS_PATH.write_text("".join(f"{label}\n" for label in probabilities.argmax(dim=-1).tolist()))

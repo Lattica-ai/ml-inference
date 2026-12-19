@@ -1,61 +1,100 @@
-from pathlib import Path
-import os
-import pickle
+"""Shared by the submission's stages: the instance's files, the access token, the client and the server's timing."""
+import base64
+import json
+import secrets
 import sys
+import time
+from pathlib import Path
 
-from lattica_query.lattica_query_client import QueryClient
+import requests
+from lattica_query import QueryClient, QueryToken
+from lattica_query.client.worker import WorkerGateway
+from lattica_query.logging import QUERY_THEME
+from lattica_query.transport.backend import BackendAPI
+from lattica_query.transport.settings import ClientInfo
 
-instance_name = ["single", "small", "medium", "large"]
-batch_size = [1, 100, 1000, 10000]
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "harness"))
+from params import InstanceParams  # noqa: E402
 
-def init(size, mute_logs=True):
-    return LocalFilePaths(size, mute_logs)
+# The model the remote worker runs for each size: the batched MNIST network, the size's whole batch as one query
+MODEL_IDS = ["mnistBatch1", "mnistBatch100", "mnistBatch1000", "mnistBatch10000"]
+
+# A new token is fetched a day before it expires.
+TOKEN_MIN_VALIDITY = 24 * 3600   # seconds
+
 
 class LocalFilePaths:
-    def __init__(self, size, mute_logs):
-        if mute_logs:
-            devnull_fd = os.open(os.devnull, os.O_WRONLY)
-            os.dup2(devnull_fd, 1)
-            os.dup2(devnull_fd, 2)
-            os.close(devnull_fd)
+    def __init__(self, params: InstanceParams) -> None:
+        io_dir = params.iodir()
 
-        self.BATCH_SIZE = batch_size[size]
+        self.MODEL_ID           = MODEL_IDS[params.get_size()]
+        self.NUM_IMAGES         = params.get_batch_size()
+        self.TEST_PIXELS_PATH   = params.get_test_input_file()
+        self.TOKEN_PATH         = Path(__file__).resolve().parent / f".access_token_{self.MODEL_ID}"
+        self.CONTEXT_PATH       = io_dir / "client_data" / "initialization.bin"   # as the backend sends it
+        self.KEY_DIR            = io_dir / "secret_key" / "bundle"   # the client's key, the secret key included
+        self.PUBLIC_KEYS_DIR    = io_dir / "public_keys"             # the evaluation key the worker gets
+        self.PREPROCESSED_PATH  = params.io_intermediate_dir() / "images.pt"
+        # The whole batch is one query, with one encrypted result
+        self.QUERY_PATH         = io_dir / "ciphertexts_upload" / "query.bin"
+        self.RESULT_PATH        = io_dir / "ciphertexts_download" / "result.bin"
+        self.SERVER_REPORT_PATH = io_dir / "server_reported_steps.json"
+        self.PREDICTIONS_PATH   = params.get_encrypted_model_predictions_file()
 
-        PARENT_DIR = Path(os.path.dirname(os.path.abspath(__file__))).parent.parent
-        self.TEST_DATA_PATH = PARENT_DIR / "datasets" / instance_name[size] / "intermediate" / "test_pixels.txt"
-        self.IO_DIR =  PARENT_DIR / "io"       / instance_name[size]
 
-        self.PREDICTIONS_PATH =  self.IO_DIR / "encrypted_model_predictions.txt"
-        self.PT_PATH = self.IO_DIR / "pt.bin"
+def init(argv: list[str]) -> LocalFilePaths:
+    """The files of the instance a stage was started for."""
+    return LocalFilePaths(InstanceParams(int(argv[1]), rootdir=REPO_ROOT))
 
-        self.CLIENT_DATA_DIR = self.IO_DIR / "client_data"
-        self.CLIENT_DATA_DIR.mkdir(parents=True, exist_ok=True)
-        self.PATH_CONTEXT = self.CLIENT_DATA_DIR / "context.pkl"
-        self.PATH_HOM_SEQ = self.CLIENT_DATA_DIR / "client_sequential_hom_op.pkl"
-        self.PATH_ACCESS_TOKEN = self.CLIENT_DATA_DIR / "access_token.pkl"
 
-        self.SK_DIR = self.IO_DIR / "secret_key"
-        self.SK_DIR.mkdir(parents=True, exist_ok=True)
-        self.PATH_SK = self.SK_DIR / "sk.pkl"
+def write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
 
-        self.PK_DIR = self.IO_DIR / "public_keys"
-        self.PK_DIR.mkdir(parents=True, exist_ok=True)
-        self.PATH_EK = self.PK_DIR / "ek.pkl"
 
-        self.CT_UPLOAD_DIR = self.IO_DIR / "ciphertexts_upload"
-        self.CT_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+# The token and the client
 
-        self.CT_DOWNLOAD_DIR = self.IO_DIR / "ciphertexts_download"
-        self.CT_DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+def _token_expiry(token: str) -> float:
+    """The token's expiry time (the JWT's exp claim), in seconds since the epoch."""
+    payload = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["exp"]
 
-        self.SERVER_TIMES_PATH = self.IO_DIR / "server_reported_steps.json"
 
-    def get_ct_upload_path(self, i):
-        return self.CT_UPLOAD_DIR / f"cipher_input_{i}.pkl"
+def get_demo_token(paths: LocalFilePaths) -> str:
+    """A query token for the size's model: the saved one, unless it expires within TOKEN_MIN_VALIDITY."""
+    if paths.TOKEN_PATH.exists():
+        token = paths.TOKEN_PATH.read_text()
+        if _token_expiry(token) - time.time() > TOKEN_MIN_VALIDITY:
+            return token
 
-    def get_ct_download_path(self, i):
-        return self.CT_DOWNLOAD_DIR / f"cipher_result_{i}.pkl"
+    with BackendAPI(client_info=ClientInfo.from_package("lattica_query"), theme=QUERY_THEME) as backend:
+        response = backend.call("api/token/generate_token_demo", {
+            "modelId": paths.MODEL_ID,
+            "tokenName": f"ml-inference-mnist-{secrets.token_hex(4)}",
+        })
+    paths.TOKEN_PATH.write_text(response["token"])
+    return response["token"]
 
-def get_lattica_client(local_file_paths):
-    access_token = pickle.load(open(local_file_paths.PATH_ACCESS_TOKEN, "rb"))
-    return QueryClient(access_token)
+
+def get_lattica_client(paths: LocalFilePaths) -> QueryClient:
+    """The model's client, with the token that stage 2.1 took."""
+    return QueryClient(QueryToken(paths.TOKEN_PATH.read_text()))
+
+
+def fetch_context(token: str) -> bytes:
+    """The model's cryptographic context and client model, as the backend sends them."""
+    with requests.Session() as session:
+        worker = WorkerGateway(token, client_info=ClientInfo.from_package("lattica_query"), session=session)
+        return worker.fetch_initialization()
+
+
+def server_timing(client: QueryClient) -> dict:
+    """The server's timing of the client's last query, in seconds. The backend reports
+    logic > upload > worker > compute, each including the next; the client returns each one's own share."""
+    components = client.query.last_server_timing
+    return {
+        "Encrypted computation": components.get("compute", 0),   # the homomorphic pipeline on the GPU
+        "Backend overhead": components.get("worker", 0) + components.get("logic", 0),
+        "Upload time": components.get("upload", 0),               # the query to the worker and the result back
+    }
