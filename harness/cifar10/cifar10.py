@@ -1,7 +1,5 @@
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
-import torch.optim as optim
 import numpy as np
 import warnings
 from torchvision import datasets, transforms
@@ -12,30 +10,20 @@ import sys
 
 # Add the current directory to the Python path
 sys.path.insert(0, os.path.dirname(__file__))
-from resnet20 import ResNet20
-import train
+import prismanet5
 import test
 
 FLAGS = flags.FLAGS
 
 # 1. Configuration
 BATCH_SIZE = 64
-LEARNING_RATE = 0.001
-WEIGHT_DECAY = 1e-4
-EPOCHS = 350 # Increased epochs for potentially better accuracy
-MODEL_PATH = './harness/cifar10/cifar10_resnet20_model.pth'
 RNG_SEED = 42 # for reproducibility
 DATA_DIR='./harness/cifar10/data'
 
 # Define command line flags safely to allow importing this module from other apps
 try:
-    flags.DEFINE_string('model_path', MODEL_PATH, 'Path to save/load the model')
-    flags.DEFINE_integer('batch_size', BATCH_SIZE, 'Batch size for training and evaluation')
-    flags.DEFINE_float('learning_rate', LEARNING_RATE, 'Learning rate for optimizer')
-    flags.DEFINE_float('weight_decay', WEIGHT_DECAY, 'Weight decay for optimizer')
-    flags.DEFINE_integer('epochs', EPOCHS, 'Number of training epochs')
+    flags.DEFINE_integer('batch_size', BATCH_SIZE, 'Batch size for evaluation')
     flags.DEFINE_string('data_dir', './harness/cifar10/data', 'Directory to store/load CIFAR10 dataset')
-    flags.DEFINE_boolean('no_cuda', False, 'Disable CUDA even if available')
     flags.DEFINE_integer('seed', RNG_SEED, 'Random seed for reproducibility')
 
     flags.DEFINE_boolean('export_test_data', False, 'Export test dataset to file and exit')
@@ -109,54 +97,18 @@ def load_and_preprocess_data(batch_size=BATCH_SIZE, data_dir=DATA_DIR):
     return train_loader, val_loader, test_loader
     
 
-# 4. Training Function: See train.py
-def train_model(model_path, batch_size, learning_rate, weight_decay, epochs, train_loader, val_loader, data_dir, device):
-    """
-    Build or load a ResNet20 model, train if necessary, and return the model.
-    Mirrors the `mnist.train_model` signature and behavior.
-    """
-    channel_values = [16, 32, 64]
-    num_classes = 10
+# 4. The model: see prismanet5.py, which loads PrismaNet5 with its trained weights
 
-    model = ResNet20(channel_values, num_classes).to(device)
-    criterion = nn.CrossEntropyLoss()
-    optimizer = optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
-
-    # If model exists, load it; otherwise train and save
-    if os.path.exists(model_path):
-        model.load_state_dict(torch.load(model_path, map_location=device))
-    else:
-        # Train using the helper in harness/cifar10/train.py
-        train.train_model_function(model, train_loader, criterion, optimizer, num_epochs=epochs, device=device)
-        # Ensure directory exists when saving
-        model_dir = os.path.dirname(model_path)
-        if model_dir and not os.path.exists(model_dir):
-            os.makedirs(model_dir, exist_ok=True)
-        torch.save(model.state_dict(), model_path)
-        print(f"Model saved to {model_path}")
-
-    return model
-    
 
 # 5. Testing Function: See test.py
 
 def run_predict(model_path, pixels_file, predictions_file, device="cpu"):
     """
-    Run prediction on the given pixel file using the specified model.
+    Run PrismaNet5 on the given pixel file and write its predictions. PrismaNet5 comes with its trained weights
+    (prismanet5.WEIGHTS) and runs on the CPU: model_path, the reference ResNet-20's weights that cleartext_impl.py
+    names, and device are not used.
     """
-    # If model file doesn't exist, train and save it
-    if not os.path.exists(model_path):
-        train_loader, val_loader, test_loader = load_and_preprocess_data(batch_size=BATCH_SIZE, data_dir=DATA_DIR)
-        _ = train_model(model_path, batch_size=BATCH_SIZE, learning_rate=LEARNING_RATE, weight_decay=WEIGHT_DECAY,
-                    epochs=EPOCHS, train_loader=train_loader, val_loader=val_loader,
-                    data_dir=DATA_DIR, device=device)
-
-    # Determine saved model path
-    saved_model_path = model_path
-    if os.path.isdir(model_path):
-        saved_model_path = os.path.join(model_path, 'cifar10_resnet20_model.pth') if not model_path.endswith('.pth') else model_path
-
-    test.predict(pixels_file, saved_model_path, predictions_file, device=device)
+    test.predict(pixels_file, predictions_file)
 
 
 def export_test_pixels_labels(data_dir=DATA_DIR, pixels_file="cifar10_pixels.txt", labels_file="cifar10_labels.txt", num_samples=-1, seed=None):
@@ -227,19 +179,9 @@ def main(argv):
         export_test_data(data_dir=FLAGS.data_dir, output_file=FLAGS.test_data_output, num_samples=FLAGS.num_samples)
         print("Export completed. Exiting.")
         return
-    
-    use_cuda = not FLAGS.no_cuda and torch.cuda.is_available()
-    random_seed = FLAGS.seed
-    # Set random seed for reproducibility
-    torch.manual_seed(random_seed)
 
-    if use_cuda:
-        torch.cuda.manual_seed_all(random_seed)
-    device = "cuda" if use_cuda else "cpu"
-    # Train the model.
-    train_loader, val_loader, test_loader = load_and_preprocess_data(batch_size=FLAGS.batch_size, data_dir=FLAGS.data_dir)
-    model = train_model(FLAGS.model_path, FLAGS.batch_size, FLAGS.learning_rate, FLAGS.weight_decay,
-            FLAGS.epochs, train_loader, val_loader, data_dir=FLAGS.data_dir, device=device)
+    # Set random seed for reproducibility
+    torch.manual_seed(FLAGS.seed)
 
     # Check if we should run prediction and exit
     if FLAGS.predict:
@@ -247,13 +189,14 @@ def main(argv):
             print("Error: pixels_file must be specified when using --predict flag")
             return
         print("Prediction mode: Running inference on provided pixel data...")
-        run_predict(FLAGS.model_path, FLAGS.pixels_file, FLAGS.predictions_file, device=device)
+        run_predict(prismanet5.WEIGHTS, FLAGS.pixels_file, FLAGS.predictions_file)
         print("Prediction completed. Exiting.")
         return
     else:
         # Testing the model
+        _, _, test_loader = load_and_preprocess_data(batch_size=FLAGS.batch_size, data_dir=FLAGS.data_dir)
         print(f"\nEvaluating model on test data...")
-        test.test_model(model, test_loader, device)
+        test.test_model(prismanet5.load_model(), test_loader, "cpu")
 
 if __name__ == '__main__':
     app.run(main)

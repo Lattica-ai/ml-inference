@@ -1,6 +1,4 @@
 import torch
-import torch.nn as nn
-import torch.optim as optim
 from torchvision import datasets, transforms
 from torch.utils.data import DataLoader, random_split
 import os
@@ -10,28 +8,20 @@ from absl import app, flags
 # Add the current directory to the Python path
 sys.path.insert(0, os.path.dirname(__file__))
 
-import model as simple_ffn
-import train
+import model as square_mlp
 import test
 
 FLAGS = flags.FLAGS
 
 # 1. Configuration
 BATCH_SIZE = 64
-LEARNING_RATE = 0.001
-EPOCHS = 15 # Increased epochs for potentially better accuracy
-MODEL_PATH = './harness/mnist/mnist_ffnn_model.pth'
 RNG_SEED = 42 # for reproducibility
 DATA_DIR='./harness/mnist/data'
 
 # Define command line flags safely to allow importing this module from other apps
 try:
-    flags.DEFINE_string('model_path', MODEL_PATH, 'Path to save/load the model')
-    flags.DEFINE_integer('batch_size', BATCH_SIZE, 'Batch size for training and evaluation')
-    flags.DEFINE_float('learning_rate', LEARNING_RATE, 'Learning rate for optimizer')
-    flags.DEFINE_integer('epochs', EPOCHS, 'Number of training epochs')
+    flags.DEFINE_integer('batch_size', BATCH_SIZE, 'Batch size for evaluation')
     flags.DEFINE_string('data_dir', './harness/mnist/data', 'Directory to store/load MNIST dataset')
-    flags.DEFINE_boolean('no_cuda', False, 'Disable CUDA even if available')
     flags.DEFINE_integer('seed', RNG_SEED, 'Random seed for reproducibility')
 
     flags.DEFINE_boolean('export_test_data', False, 'Export test dataset to file and exit')
@@ -91,22 +81,8 @@ def load_and_preprocess_data(batch_size=BATCH_SIZE, data_dir=DATA_DIR):
     return train_loader, val_loader, test_loader
     
 
-# 3. Model Definition: See model.py
+# 3. Model Definition: See model.py, which loads SquareMLP with its trained weights
 
-# 4. Training Function: See train.py
-def train_model(model_path, batch_size, learning_rate, epochs, train_loader, val_loader, data_dir, device):
-
-    model = simple_ffn.SimpleFFNN().to(device)
-    criterion = nn.CrossEntropyLoss() # Suitable for classification tasks
-    optimizer = optim.Adam(model.parameters(), lr=learning_rate) # Adam optimizer
-
-    # Train the model if it does not exist
-    if os.path.exists(model_path):
-        model.load_state_dict(torch.load(model_path, map_location=device))
-    else:
-        train.train_model(model, train_loader, val_loader, criterion, optimizer, epochs, device, model_path)
-    return model
-    
 
 # 5. Testing Function: See test.py
 
@@ -192,14 +168,11 @@ def export_test_data(data_dir=DATA_DIR, output_file='mnist_test.txt', num_sample
 
 def run_predict(model_path, pixels_file, predictions_file, device="cpu"):
     """
-    Run prediction on the given pixel file using the specified model.
+    Run SquareMLP on the given pixel file and write its predictions. SquareMLP comes with its trained weights
+    (model.WEIGHTS) and runs on the CPU: model_path, the reference MLP's weights that cleartext_impl.py names, and
+    device are not used.
     """
-    if not os.path.exists(model_path):
-        train_loader, val_loader, test_loader = load_and_preprocess_data(batch_size=BATCH_SIZE, data_dir=DATA_DIR)
-        _ = train_model(model_path, batch_size=BATCH_SIZE, learning_rate=LEARNING_RATE,
-                    epochs=EPOCHS, train_loader=train_loader, val_loader=val_loader,
-                    data_dir=DATA_DIR, device=device)
-    test.predict(pixels_file, model_path, predictions_file, device=device)
+    test.predict(pixels_file, predictions_file)
 
 
 
@@ -211,18 +184,8 @@ def main(argv):
         print("Export completed. Exiting.")
         return
     
-    use_cuda = not FLAGS.no_cuda and torch.cuda.is_available()
-    random_seed = FLAGS.seed
     # Set random seed for reproducibility
-    torch.manual_seed(random_seed)
-
-    if use_cuda:
-        torch.cuda.manual_seed_all(random_seed)
-    device = "cuda" if use_cuda else "cpu"
-    # Train the model.
-    train_loader, val_loader, test_loader = load_and_preprocess_data(batch_size=FLAGS.batch_size, data_dir=FLAGS.data_dir)
-    model = train_model(FLAGS.model_path, FLAGS.batch_size, FLAGS.learning_rate, 
-            FLAGS.epochs, train_loader, val_loader, data_dir=FLAGS.data_dir, device=device)
+    torch.manual_seed(FLAGS.seed)
 
     # Check if we should run prediction and exit
     if FLAGS.predict:
@@ -230,13 +193,14 @@ def main(argv):
             print("Error: pixels_file must be specified when using --predict flag")
             return
         print("Prediction mode: Running inference on provided pixel data...")
-        run_predict(FLAGS.model_path, FLAGS.pixels_file, FLAGS.predictions_file)
+        run_predict(square_mlp.WEIGHTS, FLAGS.pixels_file, FLAGS.predictions_file)
         print("Prediction completed. Exiting.")
         return
     else:
         # Testing the model
+        _, _, test_loader = load_and_preprocess_data(batch_size=FLAGS.batch_size, data_dir=FLAGS.data_dir)
         print(f"\nEvaluating model on test data...")
-        test_accuracy = test.test_model(model, test_loader, device)
+        test.test_model(square_mlp.load_model(), test_loader, "cpu")
 
 
 if __name__ == '__main__':

@@ -1,25 +1,21 @@
-import torch
+"""Stage 5: lay out the batch as the model's input. The model normalizes the pixels on the client at encryption."""
 import sys
-from lattica_query.serialization import api_serialization_utils
+
+import numpy as np
+import torch
+
 import submission_utils
-local_file_paths = submission_utils.init(int(sys.argv[1]))
 
-# Read inputs from file
-examples = []
-with open(local_file_paths.TEST_DATA_PATH, "r") as f:
-    for line in f:
-        line = line.strip()
-        if not line:
-            continue
-        pix = [float(p) for p in line.split(" ")]
-        if len(pix) != 28 * 28:
-            raise ValueError(f"Expected 784 pixels, got {len(pix)}")
-        examples.append(pix)
+PIXELS = 28 * 28
 
-pt = torch.tensor(examples).reshape(-1, 28*28)
-# Apply MNIST normalization: (pixel - mean) / std
-pt = (pt - 0.1307) / 0.3081
-pt_ser = api_serialization_utils.dumps_proto_tensor(pt)
+paths = submission_utils.init(sys.argv)
 
-with open(local_file_paths.PT_PATH, "wb") as f:
-    f.write(pt_ser)
+# One image per line: 784 pixels in [0, 1], row by row
+pixels = torch.from_numpy(np.loadtxt(paths.TEST_PIXELS_PATH, dtype=np.float64, ndmin=2))
+if pixels.shape != (paths.NUM_IMAGES, PIXELS):
+    raise ValueError(f"expected {paths.NUM_IMAGES} images of {PIXELS} pixels, got {tuple(pixels.shape)}")
+# The model's input: [images, 1, 1, pixels]
+images = pixels.reshape(paths.NUM_IMAGES, 1, 1, PIXELS)
+
+paths.PREPROCESSED_PATH.parent.mkdir(parents=True, exist_ok=True)
+torch.save(images, paths.PREPROCESSED_PATH)
