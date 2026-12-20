@@ -17,12 +17,24 @@ def separate(result: torch.Tensor, images: int) -> torch.Tensor:
     image b's score for class c, with w = exp(2 pi i 5^(PERIOD k + c) / (4 n)). For each class these columns are
     orthogonal, so image b's score is the sum over k of the values times conj(w^b), divided by n / PERIOD."""
     n = result.numel()   # the ring's slots, all of which the result holds
-    # powers[b, k, c] = w_(PERIOD k + c)^b, with the exponents b 5^j reduced mod 4 n as integers
-    roots = torch.tensor([pow(5, j, 4 * n) for j in range(n)])
-    exponents = torch.arange(images)[:, None] * roots[None, :] % (4 * n)
-    powers = torch.exp(2j * torch.pi * exponents.double() / (4 * n)).reshape(images, n // PERIOD, PERIOD)
-    mixed = result.to(torch.complex128).reshape(n // PERIOD, PERIOD)
-    return torch.einsum("bkc,kc->bc", powers.conj(), mixed).real[:, :CLASSES] * PERIOD / n
+    length = n // PERIOD
+    if not 0 < images <= length:
+        raise ValueError(f"expected between 1 and {length} images, got {images}")
+
+    # For class c, the exponents 5^(PERIOD k + c) mod 4n have one residue r_c mod 4 PERIOD.
+    # Their quotients by 4 PERIOD permute 0 .. length-1. In this order the mixture is an inverse
+    # Fourier series, with coefficient b multiplied by exp(2 pi i r_c b / (4n)).
+    device = result.device
+    step = pow(5, PERIOD, 4 * n)
+    rows = torch.tensor([pow(step, k, 4 * n) for k in range(length)], device=device)
+    classes = torch.arange(CLASSES, device=device)
+    roots = 5 ** classes
+    frequencies = (rows[:, None] * roots % (4 * n)) // (4 * PERIOD)
+    ordered = torch.empty((length, CLASSES), dtype=torch.complex128, device=device)
+    ordered[frequencies, classes] = result.reshape(length, PERIOD)[:, :CLASSES].to(torch.complex128)
+    scores = torch.fft.fft(ordered, dim=0, norm="forward")[:images]
+    phase = torch.arange(images, dtype=torch.float64, device=device)[:, None] * (roots % (4 * PERIOD))
+    return (scores * torch.exp((-2j * torch.pi / (4 * n)) * phase)).real
 
 
 paths = submission_utils.init(sys.argv)

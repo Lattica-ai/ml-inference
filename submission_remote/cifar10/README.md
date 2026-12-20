@@ -9,6 +9,10 @@ This document describes the workload structure, the model, the cryptographic par
 environment, the measured performance with a comparison to the suite's reference, the stages, and how to run the
 submission.
 
+The diagrams, per-step timings and archived harness measurements describe the original deployment. The updated
+checkpoint requires a matching worker build and fresh evaluation keys. See [Performance characteristics](#performance-characteristics)
+for the results measured on the updated stack.
+
 ![PrismaNet5 on one image: the network, the time each encrypted step takes, and the modulus it spends](prismanet5_single.png)
 
 ---
@@ -48,12 +52,16 @@ ResNet20, also as the plaintext model that the harness compares the encrypted on
   with these convolutions and these zeros.
 * **Head.** Channel c's 8x8 map, read row by row, is a sequence of 64 values, and Z_c(Y) is the polynomial with
   these coefficients. The head takes |Z_c(y)|^2 at the 64 roots y of Y^64 = i, which is 16,384 values for the 256
-  channels. Its fully connected layer reads five numbers per channel: the sums, over the sequence, of each value
-  times the value 0, 1, 7, 8 or 9 places after it. In the 8x8 map these multiply a pixel with itself, with the next
-  pixel in its row and with the three pixels under it. Each of the five is a fixed weighted sum of the channel's 64
-  values |Z_c(y)|^2, so the head computes them from these values.
+  channels. The original classifier combined five autocorrelation lags per channel (0, 1, 7, 8 and 9).
+  The updated classifier adds a linear correction on all 16,384 normalized spectral features. We fitted the
+  difference between the one-hot labels and the original softmax predictions by ridge regression. Each training
+  image and its mirror stayed together in a 40,000/10,000 training split. The selected penalty was half the mean
+  diagonal of the centered feature Gram matrix, with a gain of eight. We refitted on all 50,000 training images
+  and their mirrors and folded the correction into the existing weights and bias. The encrypted head still uses
+  one linear map.
 
-**Accuracy in the clear.** 90.23% on the 10,000 test images (`python3 harness/cifar10/cifar10.py`).
+**Accuracy in the clear.** The updated checkpoint classifies 9,097 of 10,000 test images correctly (90.97%),
+up from 9,023 (90.23%). Run `python3 harness/cifar10/cifar10.py` to evaluate it.
 
 ---
 
@@ -132,11 +140,12 @@ mixes the channels into coefficient order. Running convolutions inside SlotsToCo
    * The bootstrap keeps two levels for the head.
 9. **Head (0.26 ms).**
    * One conjugation and one product v conj(v) (0.07 ms together) give |Z_c(z_t)|^2 in every slot.
-   * One linear map (0.19 ms) takes the 16,384 values to the 10 class scores, repeated with period 16. It is the
-     product of the fully connected layer, its batch norm and the fixed sums that give each channel's five numbers.
+   * One linear map (0.19 ms) takes the 16,384 values to the 10 class scores, repeated with period 16. It combines
+     the calibrated classifier and batch normalization. Single keeps the product scale for decryption.
+     Batched queries retain the rescale before gathering the scores.
 10. **Result.** One ciphertext. The client decrypts it, keeps the first 10 values and takes the largest.
 
-Each step's time is its GPU time in the one-image query, the median of 16 queries. The steps add up to 2.97 ms.
+Each step's archived time is its GPU time in the one-image query, the median of 16 queries. The steps add up to 2.97 ms.
 
 **Batched queries (100 or 1,000 images)**
 
@@ -160,6 +169,8 @@ Each step's time is its GPU time in the one-image query, the median of 16 querie
   unity at which slot j evaluates the plaintext. So for each class, the 1,024 decrypted values are v = M s, where s
   holds the n images' scores and M is the 1,024 x n matrix with entries w_j^b. M's columns are orthogonal, each with
   squared norm 1,024, so the client recovers the scores as s = M^H v / 1,024, with M^H the conjugate transpose of M.
+  The client now orders the values by frequency, runs a normalized FFT per class and removes the phase of each
+  coefficient. This computes the same scores without materializing the full matrix.
 
 ---
 
@@ -180,7 +191,28 @@ round trip.
 
 ## Performance characteristics
 
-These are the averages of the three runs per size in `measurements/cifar10`.
+### Updated worker replay
+
+The table shows median encrypted computation time per query from the compiled worker's synchronized GPU timer.
+Both builds used the same RTX PRO 6000 Blackwell Workstation Edition (96 GB, 450 W), EPYC 7642 host and batch
+recording fix. We excluded the first replay per size, leaving seven, three and two timed queries respectively.
+These measurements exclude network and client work.
+
+| Query | Original | Updated | Time saved | Updated clear | Updated encrypted, including warm-up |
+|---|---:|---:|---:|---:|---|
+| Single | 3.003 ms | 2.883 ms | 4.0% | 1/1 | 1/1 on all eight runs |
+| Small | 134.884 ms | 115.463 ms | 14.4% | 94/100 | 94/100 on all four runs |
+| Medium | 1,513.269 ms | 1,389.013 ms | 8.2% | 914/1,000 | 914, 912 and 913 of 1,000 |
+
+The worker processes groups of five batch entries and uses direct rotations for selected diagonal transforms.
+The Single evaluation key grew from 401.5 to 444.5 MiB. The client packs shifted pixels directly into their final
+slots and decodes batched scores with FFTs. Both client changes are outside the GPU timer.
+
+### Archived harness results
+
+These are the averages of the three runs per size in `measurements/cifar10` for the original checkpoint and
+worker. The host differs from the replay machine. The archived Medium time is lower than the new replay time.
+A fresh end-to-end run is needed to compare deployments.
 
 | | Single | Small | Medium |
 |---|---:|---:|---:|
@@ -202,7 +234,7 @@ These are the averages of the three runs per size in `measurements/cifar10`.
 
 ---
 
-## Comparative reference
+## Comparative reference (archived harness runs)
 
 Relative to the reference implementation provided with the benchmark suite, ResNet-20 with FHEON's diagonal
 primitives on OpenFHE, a CPU run: the averages of the three runs of each size in the suite's
