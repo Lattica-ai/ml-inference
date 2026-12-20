@@ -131,7 +131,10 @@ mixes the channels into coefficient order. Running convolutions inside SlotsToCo
 8. **Bootstrap (1.88 ms),** on the real parts only:
    * ModRaise (0.06 ms).
    * CoeffsToSlots (0.74 ms): a 32-rotation sum, then 63- and 31-diagonal levels.
-   * EvalMod (0.55 ms): the sine.
+   * EvalMod (archived at 0.55 ms) approximates the sine. PrismaNet5 now uses a degree-12 cosine at half
+     the previous frequency followed by four double-angle steps. This takes the same eight levels as the previous
+     degree-24 cosine with three double-angle steps. The shorter fit changes the approximation error. It is an
+     option on the fused bootstrap and leaves the standard bootstrap unchanged.
    * Layer 2's activation (0.09 ms): degree 4 on the sine's output.
    * SlotsToCoeffs with layer 3's convolution (0.44 ms): the first part in two levels, then layer 3's convolution as
      a third. The convolution is 3x3, stride 1, 256 channels, with batch norm and no activation. The second part is
@@ -154,13 +157,19 @@ Each step's archived time is its GPU time in the one-image query, the median of 
 * **Input.** As for Single, the client encrypts one ciphertext per image, and sends them as one query of at most
   1,024 images.
 * **Pairs.** For a query of n images, the worker joins image p and image n/2 + p as one complex ciphertext a + i b
-  three times: for the stem's convolution, for layer 1's convolution, and for the SlotsToCoeffs with layer 2's
+  four times. The first three are for the stem's convolution, layer 1's convolution and SlotsToCoeffs with layer 2's
   convolution, ModRaise and CoeffsToSlots. These steps run on half as many ciphertexts. A conjugation splits the
   pair again before the stem's activation, before layer 1's activation and at the end of CoeffsToSlots. The first
   two convolutions' weights are halved, and their biases move into the activations' polynomials.
 * **Two maps in one ciphertext.** Layer 2's convolution writes image a's map on the first 2^14 coefficients and
   image b's on the other 2^14, which the zeroed pixels leave empty. CoeffsToSlots then returns image a from the
-  real parts and image b from the imaginary parts, and EvalMod and everything after it run on each image.
+  real parts and image b from the imaginary parts. EvalMod, the remaining activation, the last convolution and the
+  power calculation run on each image separately.
+* **Paired classifier.** The power spectra x and y are real, so the worker joins them as x + i y for the fourth
+  time. For a classifier with real weights W and bias b, it computes (W / 2)(x + i y) + (1 + i)b / 2. Splitting
+  this ciphertext returns twice its real and imaginary parts, giving the two score vectors Wx + b and Wy + b.
+  The worker restores the original image order before gathering. Small uses 50 classifier projections and Medium
+  uses 500. The client and the clear model are unchanged.
 * **Gather.** After the head, image b's ten scores repeat with period 16 over its ciphertext's slots, so its
   plaintext is a polynomial in X^1024. One matrix multiply over the batch multiplies it by X^b, an exact plaintext
   at scale 1 that takes no level, and adds the products into one ciphertext. With 16,384 slots and period 16 there
