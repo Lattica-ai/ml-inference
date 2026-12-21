@@ -1,11 +1,13 @@
 # Lattica CIFAR-10 Submission
 
-PrismaNet5 classifies encrypted CIFAR-10 images with one bootstrap per image. The client encrypts the
-images using RNS-CKKS and sends them to a GPU worker. The worker returns all ten class scores for
-every image in a single ciphertext. Only the client decrypts the scores.
+This is Lattica's submission to the CIFAR-10 workload of the FHE benchmarking suite's ML inference benchmark. It
+runs PrismaNet5, a CIFAR-10 network that Lattica trained for this benchmark, under RNS-CKKS on a remote Lattica
+worker with a GPU. The client is this folder's code and the shared `../lattica_submission.py`, with the
+[`lattica-query`](https://pypi.org/project/lattica-query/) package.
 
-The [harness](#performance-characteristics) measured mean homomorphic computation times of **2.68 ms**
-for one image, **93.17 ms** for 100 images and **978.37 ms** for 1,000 images.
+This document describes the workload structure, the model, the cryptographic parameters, the circuit, the execution
+environment, the measured performance with a comparison to the suite's reference, the stages, and how to run the
+submission.
 
 ![PrismaNet5 on one image: the network, the time each encrypted step takes, and the modulus it spends](prismanet5_single.png)
 
@@ -21,9 +23,9 @@ for one image, **93.17 ms** for 100 images and **978.37 ms** for 1,000 images.
 
 ## The model
 
-The harness evaluates [PrismaNet5 in the clear](../../harness/cifar10/prismanet5.py) with the same weights
-as the encrypted model. It classifies **9,097 of 10,000 test images correctly (90.97%)**.
-Run `python3 harness/cifar10/cifar10.py` from the repository root to reproduce the clear evaluation.
+The model, PrismaNet5, is a convolutional network built to take one bootstrap per image. It replaces the harness's
+ResNet20, also as the plaintext model that the harness compares the encrypted one with:
+[`harness/cifar10/prismanet5.py`](../../harness/cifar10/prismanet5.py) runs it in the clear with the same weights.
 
 | Layer | Operation | Output |
 |-------|-----------|--------|
@@ -44,8 +46,11 @@ Run `python3 harness/cifar10/cifar10.py` from the repository root to reproduce t
   and the last pixel of the two rows above it. Without these zeros, layer 2's convolution would write part of its
   output outside the 2^14 coefficients that hold its map (see [The circuit](#the-circuit)). The network is trained
   with these convolutions and these zeros.
-* **Head.** One linear map converts the 16,384 squared spectral magnitudes (64 per channel) into ten
-  class scores, with a ridge correction fitted on the training set.
+* **Head.** Channel c's 8x8 map, read row by row, is a sequence of 64 values, and Z_c(Y) is the polynomial with
+  these coefficients. The head takes |Z_c(y)|^2 at the 64 roots y of Y^64 = i, which is 16,384 values for the 256
+  channels. A batch norm and a fully connected layer map them to the 10 class scores.
+
+**Accuracy in the clear.** 90.97% on the 10,000 test images (`python3 harness/cifar10/cifar10.py`).
 
 ---
 
@@ -79,9 +84,7 @@ dimension 2^14 with the same secret. The same attack, counting the ring's rotati
 
 ## The circuit
 
-The diagram tracks GPU time and the remaining ciphertext modulus for one image.
-Each step time is the median of 16 warm replays profiled separately on the submission GPU.
-The step medians sum to 2.695 ms. The harness times the full query independently.
+The figure at the top shows these steps for one image, with their times and the modulus each one spends.
 
 **Client, before the query**
 
@@ -116,18 +119,21 @@ mixes the channels into coefficient order. Running convolutions inside SlotsToCo
    coefficients hold the map and the other 2^14 hold nothing.
 8. **Bootstrap (1.744 ms),** on the real parts only:
    * ModRaise (0.061 ms).
-   * CoeffsToSlots (0.715 ms) returns the features to the slots in three groups of FFT stages.
-     The first group preserves its level.
-   * EvalMod (0.473 ms) uses a factored degree-12 cosine and four double-angle steps to approximate
-     modular reduction in eight levels.
-   * Layer 2 applies a degree-4 activation (0.092 ms) to the output of EvalMod.
-   * SlotsToCoeffs includes layer 3's 3x3 convolution (0.403 ms). The transform stops after the convolution,
-     leaving each channel's 8x8 map in the frequency domain. If Z_c is the polynomial whose coefficients
-     are the map entries in row order, the 64 slots for channel c hold its values at the 64 roots of Y^64 = i.
+   * CoeffsToSlots (0.715 ms): a 32-rotation sum, then 63- and 31-diagonal levels.
+   * EvalMod (0.473 ms): the sine.
+   * Layer 2's activation (0.092 ms): degree 4 on the sine's output.
+   * SlotsToCoeffs with layer 3's convolution (0.403 ms): the first part in two levels, then layer 3's convolution as
+     a third. The convolution is 3x3, stride 1, 256 channels, with batch norm and no activation. The second part is
+     skipped, so slot 64 c + t holds Z_c(z_t): the head's polynomial Z_c (see [The model](#the-model)) at the root
+     z_t = exp(2 pi i 5^t / 256) of Y^64 = i.
+   * The bootstrap keeps two levels for the head.
 9. **Head (0.211 ms).**
-   * The worker multiplies each spectral value by its complex conjugate (0.066 ms) to obtain its squared magnitude.
-   * The linear classifier (0.145 ms) maps these values to ten class scores that repeat every 16 slots.
+   * One conjugation and one product v conj(v) (0.066 ms together) give |Z_c(z_t)|^2 in every slot.
+   * One linear map (0.145 ms) takes the 16,384 values to the 10 class scores, repeated with period 16. It is the
+     product of the fully connected layer and its batch norm.
 10. **Result.** One ciphertext. The client decrypts it, keeps the first 10 values and takes the largest.
+
+Each step's time is its GPU time in the one-image query, the median of 16 queries. The steps add up to 2.695 ms.
 
 **Batched queries (100 or 1,000 images)**
 
@@ -135,16 +141,16 @@ mixes the channels into coefficient order. Running convolutions inside SlotsToCo
 
 * **Input.** As for Single, the client encrypts one ciphertext per image, and sends them as one query of at most
   1,024 images.
-* **Shared convolutions.** The worker pairs image p with image p + n/2 in a batch of n images.
-  It stores one image in the real part of a ciphertext and the other in the imaginary part.
-  The stem and layer 1 use real convolution weights, so each convolution processes both images at once.
-  The worker separates the images before each activation and pairs them again afterward.
-* **Shared bootstrap steps.** Layer 2 assigns each image a separate half of the ciphertext's
-  32,768 coefficients. The pair shares ModRaise and CoeffsToSlots. The worker then runs EvalMod,
-  the activation, layer 3 and the squared-magnitude calculation separately for each image.
-* **Paired classifier.** The worker combines the two real power spectra into one complex vector.
-  A single application of the classifier gives one image's scores in the real part and the other's
-  in the imaginary part. The worker separates the scores and restores the input order.
+* **Pairs.** For a query of n images, the worker joins image p and image n/2 + p as one complex ciphertext a + i b
+  four times: for the stem's convolution, for layer 1's convolution, for the SlotsToCoeffs with layer 2's
+  convolution, ModRaise and CoeffsToSlots, and for the head's linear map. These steps run on half as many
+  ciphertexts. A conjugation splits the pair again before the stem's activation, before layer 1's activation, at
+  the end of CoeffsToSlots and after the linear map. The first two convolutions' weights are halved, and their
+  biases move into the activations' polynomials.
+* **Two maps in one ciphertext.** Layer 2's convolution writes image a's map on the first 2^14 coefficients and
+  image b's on the other 2^14, which the zeroed pixels leave empty. CoeffsToSlots then returns image a from the
+  real parts and image b from the imaginary parts. EvalMod, layer 2's activation, layer 3 and v conj(v) run on
+  each image.
 * **Gather.** After the head, image b's ten scores repeat with period 16 over its ciphertext's slots, so its
   plaintext is a polynomial in X^1024. One matrix multiply over the batch multiplies it by X^b, an exact plaintext
   at scale 1 that takes no level, and adds the products into one ciphertext. With 16,384 slots and period 16 there
@@ -153,8 +159,6 @@ mixes the channels into coefficient order. Running convolutions inside SlotsToCo
   unity at which slot j evaluates the plaintext. So for each class, the 1,024 decrypted values are v = M s, where s
   holds the n images' scores and M is the 1,024 x n matrix with entries w_j^b. M's columns are orthogonal, each with
   squared norm 1,024, so the client recovers the scores as s = M^H v / 1,024, with M^H the conjugate transpose of M.
-  The client orders the values by frequency, runs a normalized FFT per class and removes the phase of each
-  coefficient. This computes the same scores without materializing the full matrix.
 
 ---
 
@@ -171,35 +175,51 @@ mixes the channels into coefficient order. Running convolutions inside SlotsToCo
 The client reaches the worker over the internet, so the harness's encrypted computation stage includes the query's
 round trip.
 
-The client uses [the shared submission code](../lattica_submission.py) with `lattica-query==2.27.0`
-and `lattica-fhe-core==0.40.0`.
-
 ---
 
 ## Performance characteristics
 
-We ran each size three times with the same seed-42 test subset and a fresh evaluation key per size.
-The [benchmark reporting rules](../../measurements/README.md) use the arithmetic mean of all three runs.
-The median is included for comparison. Each time covers a complete batch unless marked per image.
+These are the averages of the three runs per size in `measurements/cifar10`.
 
-| Size | Images | Mean server time | Median server time | Mean per image | Mean Stage 7 | Correct per run |
-|---|---:|---:|---:|---:|---:|---|
-| Single | 1 | **2.68 ms** | 2.68 ms | 2.6767 ms | 1,470.53 ms | 1, 1, 1 |
-| Small | 100 | **93.17 ms** | 93.15 ms | 0.9317 ms | 4,165.13 ms | 94, 94, 94 |
-| Medium | 1,000 | **978.37 ms** | 978.40 ms | 0.9784 ms | 26,073.03 ms | 914, 914, 914 |
-
-**Server time** is the worker's `Server Reported` → `Encrypted computation` field. It covers the homomorphic
-pipeline and excludes client work, request handling and transfers. **Stage 7** is the harness's wall time for
-`server_encrypted_compute`, including process startup, file I/O, the round trip and server execution.
-
-**Correct per run** counts encrypted predictions that matched the test labels. The clear model got 1 of 1,
-94 of 100 and 914 of 1,000 on these subsets, the same as every encrypted run.
-
-| Data transferred | [Single](../../measurements/cifar10/single/) | [Small](../../measurements/cifar10/small/) | [Medium](../../measurements/cifar10/medium/) |
+| | Single | Small | Medium |
 |---|---:|---:|---:|
-| Public and evaluation keys | 444.5 MiB | 477.5 MiB | 477.5 MiB |
-| Encrypted query | 1.3 MiB | 125.0 MiB | 1.2 GiB |
-| Encrypted result | 512.1 KiB | 512.1 KiB | 512.1 KiB |
+| Correct, encrypted | 1 of 1 | 94 of 100 | 914 of 1,000 |
+| Correct, PrismaNet5 in the clear | 1 of 1 | 94 of 100 | 914 of 1,000 |
+| **GPU compute time** | **2.68 ms** | **93.2 ms** | **978.4 ms** |
+| Compute time per image | 2.68 ms | 0.93 ms | 0.98 ms |
+| Server total | 4.7 ms | 104.1 ms | 1.069 s |
+| Encrypted query | 1.3 MB | 125.0 MB | 1.2 GB |
+| Encrypted result | 512.1 KB | 512.1 KB | 512.1 KB |
+| Evaluation key | 444.5 MB | 477.5 MB | 477.5 MB |
+| GPU memory of the worker process | 2.9 GiB | 5.1 GiB | 20.9 GiB |
+
+* **Server total:** the sum of two `Server Reported` times in the results files: the compute (`Encrypted computation`)
+  and the backend's handling of the request around it (`Backend overhead`: checking the token, loading the query
+  onto the GPU and serializing the result). It leaves out the network: the query's way to the worker and back
+  (`Upload time`) takes about 0.3 s for one image, 3 s for 100 images and 24 s for 1,000.
+* **GPU memory:** each worker process's, from `nvidia-smi` after the runs, its CUDA context included.
+
+---
+
+## Comparative reference
+
+Relative to the reference implementation provided with the benchmark suite, ResNet-20 with FHEON's diagonal
+primitives on OpenFHE, a CPU run: the averages of the three runs of each size in the suite's
+[`measurements/cifar10`](https://github.com/fhe-benchmarking/ml-inference/tree/main/measurements/cifar10). The
+reference has runs of Single and Small only. Lattica runs its own network, PrismaNet5 (see
+[The model](#the-model)), not ResNet-20.
+
+| | **Lattica, Single** | **Reference, Single** | **Lattica, Small** | **Reference, Small** |
+| --- | --- | --- | --- | --- |
+| **Encrypted computation** | 2.68 ms GPU compute time, 4.7 ms server total | 141.4 s | 93.2 ms GPU compute time, 104.1 ms server total | 14,356 s |
+| **Public & evaluation keys** | 444.5 M | 26.8 G | 477.5 M | 26.8 G |
+| **Encrypted input** | 1.3 M | 22.0 M | 125.0 M | 2.1 G |
+| **Encrypted result** | 512.1 K | 4.0 M | 512.1 K | 400.3 M |
+
+* The encrypted computation is about **53,000x faster** on Single and **154,000x** on Small in GPU compute time,
+  and about **30,000x** and **138,000x** in the server total.
+* The keys are **62x** smaller on Single and **57x** on Small, the encrypted input about **17x**, and the
+  encrypted result **8x** on Single and **800x** on Small.
 
 ---
 
@@ -220,20 +240,21 @@ pipeline and excludes client work, request handling and transfers. **Stage 7** i
 The secret key never leaves the client: the worker gets the evaluation key, the encrypted query and nothing
 else.
 
-The harness starts a separate Python process for each client stage.
+Each stage runs as a new Python process, so about 0.8 s of each stage's time is start-up.
 
 ---
 
 ## Running the submission
 
-Run the commands below from the repository root. Replace the example URL with the supplied worker address.
-The harness installs the [client dependencies](requirements.txt) automatically.
+Install the harness's dependencies as the top-level README describes, set `LATTICA_BE_URL` to the worker's address
+(given separately), then run the sizes from the repository root. The harness installs this folder's
+`requirements.txt` itself.
 
 ```console
 python3 -m venv bmenv
 source bmenv/bin/activate
 pip install -r requirements.txt
-export LATTICA_BE_URL="https://your-worker.example"
+export LATTICA_BE_URL=<the worker's address>
 python3 harness/run_submission.py 0 --dataset cifar10 --model PrismaNet5 --remote --num_runs 3
 python3 harness/run_submission.py 1 --dataset cifar10 --model PrismaNet5 --remote --num_runs 3
 python3 harness/run_submission.py 2 --dataset cifar10 --model PrismaNet5 --remote --num_runs 3
