@@ -159,6 +159,7 @@ Each step's time is its GPU time in the one-image query, the median of 16 querie
   unity at which slot j evaluates the plaintext. So for each class, the 1,024 decrypted values are v = M s, where s
   holds the n images' scores and M is the 1,024 x n matrix with entries w_j^b. M's columns are orthogonal, each with
   squared norm 1,024, so the client recovers the scores as s = M^H v / 1,024, with M^H the conjugate transpose of M.
+  The client computes this with one FFT per class, without building M.
 
 ---
 
