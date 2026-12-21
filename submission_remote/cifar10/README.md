@@ -5,8 +5,7 @@ images using RNS-CKKS and sends them to a GPU worker. The worker returns all ten
 every image in a single ciphertext. Only the client decrypts the scores.
 
 The [harness](#performance-characteristics) measured mean homomorphic computation times of **2.68 ms**
-for one image, **93.17 ms** for 100 images and **978.37 ms** for 1,000 images. The diagram shows
-a separate GPU profile of the single-image query.
+for one image, **93.17 ms** for 100 images and **978.37 ms** for 1,000 images.
 
 ![PrismaNet5 on one image: the network, the time each encrypted step takes, and the modulus it spends](prismanet5_single.png)
 
@@ -45,11 +44,8 @@ Run `python3 harness/cifar10/cifar10.py` from the repository root to reproduce t
   and the last pixel of the two rows above it. Without these zeros, layer 2's convolution would write part of its
   output outside the 2^14 coefficients that hold its map (see [The circuit](#the-circuit)). The network is trained
   with these convolutions and these zeros.
-* **Head.** Each of the 256 channels contributes 64 spectral features. For a channel c, let Z_c(Y) be
-  the polynomial whose coefficients are the values of its 8x8 map in row order. The head computes
-  the squared magnitude of Z_c at each of the 64 roots of Y^64 = i. A single linear map combines
-  these 16,384 features into ten class scores. Its weights and bias include the batch normalization
-  and a ridge calibration fitted on the CIFAR-10 training images and their horizontal reflections.
+* **Head.** One linear map converts the 16,384 squared spectral magnitudes (64 per channel) into ten
+  class scores, with a ridge correction fitted on the training set.
 
 ---
 
@@ -124,39 +120,31 @@ mixes the channels into coefficient order. Running convolutions inside SlotsToCo
      The first group preserves its level.
    * EvalMod (0.473 ms) uses a factored degree-12 cosine and four double-angle steps to approximate
      modular reduction in eight levels.
-   * Layer 2's activation (0.092 ms): degree 4 on the sine's output.
-   * SlotsToCoeffs with layer 3's convolution (0.403 ms): the first part in two levels, then layer 3's convolution as
-     a third. The convolution is 3x3, stride 1, 256 channels, with batch norm and no activation. The second part is
-     skipped, so slot 64 c + t holds Z_c(z_t): the head's polynomial Z_c (see [The model](#the-model)) at the root
-     z_t = exp(2 pi i 5^t / 256) of Y^64 = i.
-   * The bootstrap keeps two levels for the head.
+   * Layer 2 applies a degree-4 activation (0.092 ms) to the output of EvalMod.
+   * SlotsToCoeffs includes layer 3's 3x3 convolution (0.403 ms). The transform stops after the convolution,
+     leaving each channel's 8x8 map in the frequency domain. If Z_c is the polynomial whose coefficients
+     are the map entries in row order, the 64 slots for channel c hold its values at the 64 roots of Y^64 = i.
 9. **Head (0.211 ms).**
-   * One conjugation and one product v conj(v) (0.066 ms together) give |Z_c(z_t)|^2 in every slot.
-   * One linear map (0.145 ms) takes the 16,384 values to the 10 class scores, repeated with period 16. It combines
-     the calibrated classifier and batch normalization. Single keeps the product scale for decryption.
-     Batched queries retain the rescale before gathering the scores.
+   * The worker multiplies each spectral value by its complex conjugate (0.066 ms) to obtain its squared magnitude.
+   * The linear classifier (0.145 ms) maps these values to ten class scores that repeat every 16 slots.
 10. **Result.** One ciphertext. The client decrypts it, keeps the first 10 values and takes the largest.
 
 **Batched queries (100 or 1,000 images)**
 
-![Batched queries: two images share a ciphertext, and one ciphertext holds every image's scores](prismanet5_batched.png)
+![Two images share convolutions and a classifier, with separate activations and output scores](prismanet5_batched.png)
 
 * **Input.** As for Single, the client encrypts one ciphertext per image, and sends them as one query of at most
   1,024 images.
-* **Pairs.** For a query of n images, the worker joins image p and image n/2 + p as one complex ciphertext a + i b
-  four times. The first three are for the stem's convolution, layer 1's convolution and SlotsToCoeffs with layer 2's
-  convolution, ModRaise and CoeffsToSlots. These steps run on half as many ciphertexts. A conjugation splits the
-  pair again before the stem's activation, before layer 1's activation and at the end of CoeffsToSlots. The first
-  two convolutions' weights are halved, and their biases move into the activations' polynomials.
-* **Two maps in one ciphertext.** Layer 2's convolution writes image a's map on the first 2^14 coefficients and
-  image b's on the other 2^14, which the zeroed pixels leave empty. CoeffsToSlots then returns image a from the
-  real parts and image b from the imaginary parts. EvalMod, the remaining activation, the last convolution and the
-  power calculation run on each image separately.
-* **Paired classifier.** The power spectra x and y are real, so the worker joins them as x + i y for the fourth
-  time. For a classifier with real weights W and bias b, it computes (W / 2)(x + i y) + (1 + i)b / 2. Splitting
-  this ciphertext returns twice its real and imaginary parts, giving the two score vectors Wx + b and Wy + b.
-  The worker restores the input order before gathering. Small uses 50 classifier projections and Medium
-  uses 500.
+* **Shared convolutions.** The worker pairs image p with image p + n/2 in a batch of n images.
+  It stores one image in the real part of a ciphertext and the other in the imaginary part.
+  The stem and layer 1 use real convolution weights, so each convolution processes both images at once.
+  The worker separates the images before each activation and pairs them again afterward.
+* **Shared bootstrap steps.** Layer 2 assigns each image a separate half of the ciphertext's
+  32,768 coefficients. The pair shares ModRaise and CoeffsToSlots. The worker then runs EvalMod,
+  the activation, layer 3 and the squared-magnitude calculation separately for each image.
+* **Paired classifier.** The worker combines the two real power spectra into one complex vector.
+  A single application of the classifier gives one image's scores in the real part and the other's
+  in the imaginary part. The worker separates the scores and restores the input order.
 * **Gather.** After the head, image b's ten scores repeat with period 16 over its ciphertext's slots, so its
   plaintext is a polynomial in X^1024. One matrix multiply over the batch multiplies it by X^b, an exact plaintext
   at scale 1 that takes no level, and adds the products into one ciphertext. With 16,384 slots and period 16 there
