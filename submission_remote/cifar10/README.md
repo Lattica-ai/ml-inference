@@ -160,9 +160,16 @@ mixes the channels into coefficient order. Running convolutions inside SlotsToCo
 
 ## Execution environment
 
-The harness ran in remote-backend mode against the deployed PrismaNet5 workers on one NVIDIA RTX PRO 6000
-Blackwell Workstation Edition (96 GB, 600 W power limit). The client ran on the worker host and connected over
-loopback. Network timings therefore describe a same-host connection.
+**Client**
+
+* AWS EC2 c8a.8xlarge (32 vCPUs, 64 GB RAM)
+
+**Server**
+
+* One NVIDIA RTX PRO 6000 Blackwell Workstation Edition (96 GB)
+
+The client reaches the worker over the internet, so the harness's encrypted computation stage includes the query's
+round trip.
 
 The client uses [the shared submission code](../lattica_submission.py) with `lattica-query==2.27.0`
 and `lattica-fhe-core==0.40.0`.
@@ -177,16 +184,16 @@ The median is included for comparison. Each time covers a complete batch unless 
 
 | Size | Images | Mean server time | Median server time | Mean per image | Mean Stage 7 | Correct per run |
 |---|---:|---:|---:|---:|---:|---|
-| Single | 1 | **2.68 ms** | 2.68 ms | 2.6767 ms | 1,135.57 ms | 1, 1, 1 |
-| Small | 100 | **93.17 ms** | 93.15 ms | 0.9317 ms | 1,522.37 ms | 94, 94, 94 |
-| Medium | 1,000 | **978.37 ms** | 978.40 ms | 0.9784 ms | 4,619.47 ms | 912, 913, 913 |
+| Single | 1 | **2.68 ms** | 2.68 ms | 2.6767 ms | 1,470.53 ms | 1, 1, 1 |
+| Small | 100 | **93.17 ms** | 93.15 ms | 0.9317 ms | 4,165.13 ms | 94, 94, 94 |
+| Medium | 1,000 | **978.37 ms** | 978.40 ms | 0.9784 ms | 26,073.03 ms | 914, 914, 914 |
 
 **Server time** is the worker's `Server Reported` → `Encrypted computation` field. It covers the homomorphic
 pipeline and excludes client work, request handling and transfers. **Stage 7** is the harness's wall time for
 `server_encrypted_compute`, including process startup, file I/O, the round trip and server execution.
 
 **Correct per run** counts encrypted predictions that matched the test labels. The clear model got 1 of 1,
-94 of 100 and 914 of 1,000 on these subsets. The encrypted Medium runs scored 91.2%, 91.3% and 91.3%.
+94 of 100 and 914 of 1,000 on these subsets, the same as every encrypted run.
 
 | Data transferred | [Single](../../measurements/cifar10/single/) | [Small](../../measurements/cifar10/small/) | [Medium](../../measurements/cifar10/medium/) |
 |---|---:|---:|---:|
