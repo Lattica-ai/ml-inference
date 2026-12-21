@@ -1,37 +1,43 @@
 {
+  "model_name": "squaremlp",
+  "dataset_name": "mnist",
   "Timing": {
-    "Test dataset generation": "4.1259s",
-    "Key Generation": "0.9661s",
-    "Encrypted model preprocessing": "0.0037s",
-    "Input generation": "1.7968s",
-    "Input preprocessing": "0.0223s",
-    "Input encryption": "3.0776s",
-    "Encrypted computation": "641.9873s",
-    "Result decryption": "2.5322s",
-    "Result postprocessing": "0.003s",
-    "Harness: Run inference for harness plaintext model": "1.7912s",
-    "Harness: Run quality check": "0.0003s",
-    "Total": "656.3064s"
+    "Test dataset generation": "3.7058s",
+    "Communication: Get cryptographic context": "1.2015s",
+    "Key Generation": "0.8381s",
+    "Communication: Upload evaluation key": "1.1735s",
+    "Encrypted model preprocessing": "0.0001s",
+    "Input generation": "1.4033s",
+    "Input preprocessing": "0.809s",
+    "Input encryption": "0.8588s",
+    "Encrypted computation": "1.4336s",
+    "Result decryption": "0.8201s",
+    "Result postprocessing": "0.8059s",
+    "Harness: Run inference for harness plaintext model": "1.4067s",
+    "Harness: Run quality check": "0.0002s",
+    "Total": "14.4567s"
   },
   "Bandwidth": {
-    "Public and evaluation keys": "1.0G",
-    "Encrypted input": "500.3M",
-    "Encrypted results": "100.2M"
+    "Cryptographic Context": "613.8K",
+    "Public and evaluation keys": "128.2K",
+    "Encrypted input": "3.1M",
+    "Encrypted results": "640.1K"
   },
   "Quality": {
     "Encrypted model quality": {
-      "correct_predictions": 96,
+      "correct_predictions": 98,
       "total_samples": 100,
-      "accuracy": 0.96
+      "accuracy": 0.98
     },
     "Harness model quality": {
-      "correct_predictions": 100,
+      "correct_predictions": 98,
       "total_samples": 100,
-      "accuracy": 1.0
+      "accuracy": 0.98
     }
   },
   "Server Reported": {
-    "Encrypted computation": "628.8870000000001s",
-    "Total": "628.8870000000001s"
+    "Encrypted computation": "6.5e-05s",
+    "Backend overhead": "0.001935s",
+    "Upload time": "0.31s"
   }
 }

@@ -1,0 +1,43 @@
+{
+  "model_name": "prismanet5",
+  "dataset_name": "cifar10",
+  "Timing": {
+    "Test dataset generation": "9.2166s",
+    "Communication: Get cryptographic context": "1.0988s",
+    "Key Generation": "2.7191s",
+    "Communication: Upload evaluation key": "3.2731s",
+    "Encrypted model preprocessing": "0.0001s",
+    "Input generation": "3.0445s",
+    "Input preprocessing": "1.2588s",
+    "Input encryption": "5.01s",
+    "Encrypted computation": "25.1776s",
+    "Result decryption": "0.9352s",
+    "Result postprocessing": "0.8009s",
+    "Harness: Run inference for harness plaintext model": "2.9677s",
+    "Harness: Run quality check": "0.0004s",
+    "Total": "55.5028s"
+  },
+  "Bandwidth": {
+    "Cryptographic Context": "277.8K",
+    "Public and evaluation keys": "477.5M",
+    "Encrypted input": "1.2G",
+    "Encrypted results": "512.1K"
+  },
+  "Quality": {
+    "Encrypted model quality": {
+      "correct_predictions": 914,
+      "total_samples": 1000,
+      "accuracy": 0.914
+    },
+    "Harness model quality": {
+      "correct_predictions": 914,
+      "total_samples": 1000,
+      "accuracy": 0.914
+    }
+  },
+  "Server Reported": {
+    "Encrypted computation": "0.9784s",
+    "Backend overhead": "0.09947s",
+    "Upload time": "22.612s"
+  }
+}

@@ -1,6 +1,8 @@
-## Simple Plaintext Feed-Forward Model for MNIST Classification
+## SquareMLP: the Plaintext Model for MNIST Classification
 
-The directory `harness/mnist` contains PyTorch code to train and test a basic feed-forward neural network for the MNIST digit classification task. The model is designed to be relatively small but achieves an accuracy above 95% on the test dataset.
+The directory `harness/mnist` holds the plaintext model that the harness runs next to the encrypted one: SquareMLP,
+the network of Lattica's MNIST submission (see `submission_remote/mnist/README.md`). `model.py` defines it and
+loads its trained weights, `squaremlp.pt`. It reaches 97.08% accuracy on the 10,000 test images.
 
 ### Getting Started
 
@@ -20,63 +22,15 @@ python3 harness/mnist/mnist.py
 
 **How it works**
 
-The `mnist.py` script automatically handles model training and testing:
-
-* **First Run:** When you run the script for the first time, it will train a new model on the MNIST dataset, save the trained weights to `mnist_ffnn_model.pth`, and evaluate it on the test data.
-
-* **Subsequent Runs:** If `mnist_ffnn_model.pth` already exists in the directory, the script will skip the training phase and instead load the pre-trained model directly from the file.
+The `mnist.py` script loads SquareMLP with its weights and evaluates it on the MNIST test set. The weights come
+with the submission, so nothing is trained. The harness calls `run_predict` for the plaintext model's predictions
+on a batch, and `export_test_pixels_labels` for the batch's images and labels.
 
 **Example output**
 
 ```
 ❯ python3 harness/mnist/mnist.py
-Using device: cuda
-
-Model 'mnist_ffnn_model.pth' not found. Starting training...
-Epoch 1/15, Loss: 0.2979, Train Accuracy: 91.04%
-Validation Loss: 0.1664, Validation Accuracy: 94.78%
-Model saved to mnist_ffnn_model.pth with validation accuracy: 94.78%
-Epoch 2/15, Loss: 0.1268, Train Accuracy: 96.22%
-Validation Loss: 0.1297, Validation Accuracy: 95.89%
-Model saved to mnist_ffnn_model.pth with validation accuracy: 95.89%
-Epoch 3/15, Loss: 0.0878, Train Accuracy: 97.31%
-Validation Loss: 0.1125, Validation Accuracy: 96.52%
-Model saved to mnist_ffnn_model.pth with validation accuracy: 96.52%
-Epoch 4/15, Loss: 0.0665, Train Accuracy: 97.92%
-Validation Loss: 0.1047, Validation Accuracy: 96.83%
-Model saved to mnist_ffnn_model.pth with validation accuracy: 96.83%
-Epoch 5/15, Loss: 0.0532, Train Accuracy: 98.26%
-Validation Loss: 0.0988, Validation Accuracy: 97.11%
-Model saved to mnist_ffnn_model.pth with validation accuracy: 97.11%
-Epoch 6/15, Loss: 0.0437, Train Accuracy: 98.49%
-Validation Loss: 0.1149, Validation Accuracy: 96.71%
-Epoch 7/15, Loss: 0.0352, Train Accuracy: 98.81%
-Validation Loss: 0.1128, Validation Accuracy: 96.91%
-Epoch 8/15, Loss: 0.0312, Train Accuracy: 98.95%
-Validation Loss: 0.1089, Validation Accuracy: 97.12%
-Model saved to mnist_ffnn_model.pth with validation accuracy: 97.12%
-Epoch 9/15, Loss: 0.0274, Train Accuracy: 99.06%
-Validation Loss: 0.1038, Validation Accuracy: 97.26%
-Model saved to mnist_ffnn_model.pth with validation accuracy: 97.26%
-Epoch 10/15, Loss: 0.0238, Train Accuracy: 99.17%
-Validation Loss: 0.1308, Validation Accuracy: 96.75%
-Epoch 11/15, Loss: 0.0232, Train Accuracy: 99.20%
-Validation Loss: 0.1140, Validation Accuracy: 97.58%
-Model saved to mnist_ffnn_model.pth with validation accuracy: 97.58%
-Epoch 12/15, Loss: 0.0207, Train Accuracy: 99.29%
-Validation Loss: 0.1451, Validation Accuracy: 96.78%
-Epoch 13/15, Loss: 0.0157, Train Accuracy: 99.47%
-Validation Loss: 0.1111, Validation Accuracy: 97.57%
-Epoch 14/15, Loss: 0.0173, Train Accuracy: 99.43%
-Validation Loss: 0.1129, Validation Accuracy: 97.52%
-Epoch 15/15, Loss: 0.0171, Train Accuracy: 99.42%
-Validation Loss: 0.1318, Validation Accuracy: 97.10%
-Training finished.
 
 Evaluating model on test data...
-Accuracy on test data: 97.37%
+Accuracy on test data: 97.08%
 ```
-
-**Rebuilding the Model**
-
-If you wish to re-train the model from scratch (e.g., after making changes to the network architecture or training parameters), simply delete the `mnist_ffnn_model.pth` file and run the script again.
