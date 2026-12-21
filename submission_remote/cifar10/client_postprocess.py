@@ -24,16 +24,15 @@ def separate(result: torch.Tensor, images: int) -> torch.Tensor:
     # For class c, the exponents 5^(PERIOD k + c) mod 4n have one residue r_c mod 4 PERIOD.
     # Their quotients by 4 PERIOD permute 0 .. length-1. In this order the mixture is an inverse
     # Fourier series, with coefficient b multiplied by exp(2 pi i r_c b / (4n)).
-    device = result.device
     step = pow(5, PERIOD, 4 * n)
-    rows = torch.tensor([pow(step, k, 4 * n) for k in range(length)], device=device)
-    classes = torch.arange(CLASSES, device=device)
+    rows = torch.tensor([pow(step, k, 4 * n) for k in range(length)])
+    classes = torch.arange(CLASSES)
     roots = 5 ** classes
     frequencies = (rows[:, None] * roots % (4 * n)) // (4 * PERIOD)
-    ordered = torch.empty((length, CLASSES), dtype=torch.complex128, device=device)
+    ordered = torch.empty((length, CLASSES), dtype=torch.complex128)
     ordered[frequencies, classes] = result.reshape(length, PERIOD)[:, :CLASSES].to(torch.complex128)
     scores = torch.fft.fft(ordered, dim=0, norm="forward")[:images]
-    phase = torch.arange(images, dtype=torch.float64, device=device)[:, None] * (roots % (4 * PERIOD))
+    phase = torch.arange(images, dtype=torch.float64)[:, None] * (roots % (4 * PERIOD))
     return (scores * torch.exp((-2j * torch.pi / (4 * n)) * phase)).real
 
 
