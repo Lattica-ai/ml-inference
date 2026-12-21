@@ -2,42 +2,42 @@
   "model_name": "prismanet5",
   "dataset_name": "cifar10",
   "Timing": {
-    "Test dataset generation": "9.2772s",
-    "Communication: Get cryptographic context": "1.0716s",
-    "Key Generation": "2.514s",
-    "Communication: Upload evaluation key": "2.7104s",
+    "Test dataset generation": "11.9633s",
+    "Communication: Get cryptographic context": "1.1282s",
+    "Key Generation": "3.8726s",
+    "Communication: Upload evaluation key": "2.454s",
     "Encrypted model preprocessing": "0.0001s",
-    "Input generation": "2.5906s",
-    "Input preprocessing": "1.4173s",
-    "Input encryption": "5.0884s",
-    "Encrypted computation": "23.2238s",
-    "Result decryption": "0.9263s",
-    "Result postprocessing": "0.9301s",
-    "Harness: Run inference for harness plaintext model": "3.0445s",
-    "Harness: Run quality check": "0.0004s",
-    "Total": "52.7946s"
+    "Input generation": "3.419s",
+    "Input preprocessing": "1.6819s",
+    "Input encryption": "7.5938s",
+    "Encrypted computation": "4.7742s",
+    "Result decryption": "1.3387s",
+    "Result postprocessing": "1.1218s",
+    "Harness: Run inference for harness plaintext model": "5.1139s",
+    "Harness: Run quality check": "0.0005s",
+    "Total": "44.462s"
   },
   "Bandwidth": {
-    "Cryptographic Context": "277.3K",
-    "Public and evaluation keys": "401.5M",
+    "Cryptographic Context": "277.8K",
+    "Public and evaluation keys": "477.5M",
     "Encrypted input": "1.2G",
     "Encrypted results": "512.1K"
   },
   "Quality": {
     "Encrypted model quality": {
-      "correct_predictions": 905,
+      "correct_predictions": 913,
       "total_samples": 1000,
-      "accuracy": 0.905
+      "accuracy": 0.913
     },
     "Harness model quality": {
-      "correct_predictions": 905,
+      "correct_predictions": 914,
       "total_samples": 1000,
-      "accuracy": 0.905
+      "accuracy": 0.914
     }
   },
   "Server Reported": {
-    "Encrypted computation": "1.32534s",
-    "Backend overhead": "0.08766s",
-    "Upload time": "20.432s"
+    "Encrypted computation": "0.97863s",
+    "Backend overhead": "0.08637s",
+    "Upload time": "1.864s"
   }
 }
